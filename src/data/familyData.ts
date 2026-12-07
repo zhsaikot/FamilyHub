@@ -73,7 +73,7 @@ export interface ChecklistItem {
   id: number;
   dbId?: string;
   title: string;
-  category: 'Household' | "Wife's List" | 'My List' | 'Medicine';
+  category: string; // 'Household' or FamilyMember name
   price: number;
   done: boolean;
 }

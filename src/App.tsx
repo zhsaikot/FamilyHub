@@ -160,7 +160,7 @@ export default function App() {
   const [editingSl, setEditingSl] = useState<SavingsLoanItem | null>(null);
 
   const [financeMemberFilter, setFinanceMemberFilter] = useState<string>('All');
-  const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
+  const [listFilter, setListFilter] = useState<string>('All');
   const [quickAdd, setQuickAdd] = useState('');
 
   const [fabOpen, setFabOpen] = useState(false);
@@ -399,13 +399,15 @@ export default function App() {
     e.preventDefault();
     if (!quickAdd.trim()) return;
     const title = quickAdd.trim();
+    const assignedTo = listFilter === 'All' ? 'Household' : listFilter;
     const tempId = Date.now();
-    setChecklists((prev) => [{ id: tempId, title, category: 'Household', price: 500, done: false }, ...prev]);
+    setChecklists((prev) => [{ id: tempId, title, category: assignedTo, price: 500, done: false }, ...prev]);
     setQuickAdd('');
+    recordActivity('checklist', `Added "${title}" for ${assignedTo}`);
     if (householdId) {
       const { data } = await supabase
         .from('checklists')
-        .insert({ household_id: householdId, title, category: 'Household', price: 500, done: false })
+        .insert({ household_id: householdId, title, category: assignedTo, price: 500, done: false })
         .select('id')
         .single();
       if (data?.id) {
@@ -1383,17 +1385,38 @@ export default function App() {
             {activeTab === 'lists' && (
               <motion.div key="lists" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
                 <div className="flex gap-2 overflow-x-auto pb-1">
-                  {(['All', 'Household', "Wife's List", 'My List', 'Medicine'] as const).map((cat) => (
+                  <button
+                    onClick={() => setListFilter('All')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+                      listFilter === 'All'
+                        ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                        : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => setListFilter('Household')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+                      listFilter === 'Household'
+                        ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                        : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    Household
+                  </button>
+                  {members.map((m) => (
                     <button
-                      key={cat}
-                      onClick={() => setListFilter(cat)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap cursor-pointer ${
-                        listFilter === cat
+                      key={m.id}
+                      onClick={() => setListFilter(m.name)}
+                      className={`pl-1.5 pr-3 py-1 rounded-full text-xs font-semibold border whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                        listFilter === m.name
                           ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
                           : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
                       }`}
                     >
-                      {cat}
+                      <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={18} ringColor="#2ECC71" />
+                      {m.name.split(' ')[0]}
                     </button>
                   ))}
                 </div>
@@ -1454,12 +1477,12 @@ export default function App() {
                   <input
                     value={quickAdd}
                     onChange={(e) => setQuickAdd(e.target.value)}
-                    placeholder="Add item (e.g. Miniket Rice 25kg)..."
+                    placeholder={`Add item${listFilter !== 'All' ? ` for ${listFilter.split(' ')[0]}` : ''} (e.g. Miniket Rice 25kg)...`}
                     className="flex-1 bg-transparent px-3 text-sm outline-none"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#2ECC71] text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold cursor-pointer"
                   >
                     Add
                   </button>
@@ -1851,6 +1874,7 @@ export default function App() {
         {editingChecklistItem && (
           <ChecklistModal
             item={editingChecklistItem}
+            members={members}
             onClose={() => setEditingChecklistItem(null)}
             onSave={async (updated) => {
               setChecklists((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));

@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --fh-bg-canvas: #F6F8F7;
+  --fh-bg-surface: #FFFFFF;
+  --fh-bg-subtle: #F1F5F3;
+  --fh-brand-forest: #0F5132;
+  --fh-brand-mint: #2ECC71;
+  --fh-brand-amber: #F59E0B;
+  --fh-semantic-blood: #EF4444;
+  --fh-text-primary: #0F172A;
+  --fh-text-secondary: #64748B;
+}
+
+.dark {
+  --fh-bg-canvas: #05070E;
+  --fh-bg-surface: rgba(17, 24, 39, 0.72);
+  --fh-bg-subtle: #0F1629;
+  --fh-brand-forest: #14B8A6;
+  --fh-brand-mint: #14B8A6;
+  --fh-brand-amber: #FBBF24;
+  --fh-semantic-blood: #F43F5E;
+  --fh-text-primary: #F8FAFC;
+  --fh-text-secondary: #94A3B8;
+}
+
+body {
+  font-family: 'Inter', 'Hind Siliguri', system-ui, sans-serif;
+  background-color: var(--fh-bg-canvas);
+  color: var(--fh-text-primary);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.emerald-card-shadow {
+  box-shadow: 0 12px 32px -4px rgba(13, 31, 20, 0.08);
+}
+
+.dark .emerald-card-shadow {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 20px 48px -12px rgba(2, 6, 23, 0.75);
+}

@@ -1,0 +1,807 @@
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Home,
+  Users,
+  Wallet,
+  Images,
+  HeartPulse,
+  CheckSquare,
+  ShieldCheck,
+  Search,
+  Lock,
+  Sun,
+  Moon,
+  Plus,
+  Phone,
+  ArrowUpRight,
+  ArrowDownRight,
+  Cake,
+  Stethoscope,
+  X,
+} from 'lucide-react';
+import {
+  FAMILY_MEMBERS,
+  INITIAL_TRANSACTIONS,
+  INITIAL_CHECKLISTS,
+  INITIAL_MEMORIES,
+  formatBDT,
+  Transaction,
+  ChecklistItem,
+  MemoryItem,
+} from './data/familyData';
+import { PortraitAvatar } from './components/PortraitAvatar';
+import { PinLockScreen } from './components/PinLockScreen';
+import { FamilyTreeView } from './components/FamilyTreeView';
+import { MemoriesView } from './components/MemoriesView';
+import { MedicalVaultView } from './components/MedicalVaultView';
+import { FAMILYHUB_MOTION } from './motion/presets';
+
+type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
+
+export default function App() {
+  const [locked, setLocked] = useState(true);
+  const [darkMode, setDarkMode] = useState(false); // Emerald Light is primary; Dark Mode optional
+  const [lang, setLang] = useState<'en' | 'bn'>('en');
+  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [familySubTab, setFamilySubTab] = useState<'directory' | 'tree'>('directory');
+
+  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
+  const [financeMemberFilter, setFinanceMemberFilter] = useState<'All' | 'Self' | 'Wife' | 'Parents'>('All');
+
+  const [checklists, setChecklists] = useState<ChecklistItem[]>(INITIAL_CHECKLISTS);
+  const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
+  const [quickAdd, setQuickAdd] = useState('');
+
+  const [memories, setMemories] = useState<MemoryItem[]>(INITIAL_MEMORIES);
+  const [fabOpen, setFabOpen] = useState(false);
+  const [showAddTx, setShowAddTx] = useState(false);
+  const [txTitle, setTxTitle] = useState('');
+  const [txAmount, setTxAmount] = useState('');
+  const [txType, setTxType] = useState<'expense' | 'income'>('expense');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const netBalance = 207950 + totalIncome - totalExpense;
+
+  const filteredTransactions =
+    financeMemberFilter === 'All'
+      ? transactions
+      : transactions.filter((t) => t.member === financeMemberFilter);
+
+  const sortedChecklists = [...checklists]
+    .filter((c) => listFilter === 'All' || c.category === listFilter)
+    .sort((a, b) => Number(a.done) - Number(b.done));
+
+  const remainingItems = checklists.filter((c) => !c.done);
+  const remainingCost = remainingItems.reduce((s, c) => s + c.price, 0);
+
+  const toggleCheck = (id: number) => {
+    setChecklists((prev) => prev.map((c) => (c.id === id ? { ...c, done: !c.done } : c)));
+  };
+
+  const handleAddChecklist = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickAdd.trim()) return;
+    setChecklists((prev) => [
+      { id: Date.now(), title: quickAdd.trim(), category: 'Household', price: 500, done: false },
+      ...prev,
+    ]);
+    setQuickAdd('');
+  };
+
+  const handleAddTx = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Number(txAmount);
+    if (!txTitle.trim() || !amt) return;
+    setTransactions((prev) => [
+      {
+        id: String(Date.now()),
+        title: txTitle.trim(),
+        method: 'bKash',
+        date: 'Just now',
+        amount: amt,
+        type: txType,
+        category: txType === 'income' ? 'Salary' : 'Household',
+        member: 'Self',
+      },
+      ...prev,
+    ]);
+    setTxTitle('');
+    setTxAmount('');
+    setShowAddTx(false);
+  };
+
+  const handleQuickMemory = () => {
+    setMemories((prev) => [
+      {
+        id: String(Date.now()),
+        title: 'Evening Tea at Mirpur-10',
+        bnTitle: 'মিরপুর-১০ এ সন্ধ্যার আড্ডা',
+        location: 'Mirpur-10, Dhaka',
+        date: 'Dec 7, 2026',
+        photosCount: 6,
+        tag: 'Trips',
+        accent: '#2ECC71',
+        memberKey: 'ziaul',
+      },
+      ...prev,
+    ]);
+  };
+
+  if (locked) {
+    return <PinLockScreen lang={lang} onUnlock={() => setLocked(false)} />;
+  }
+
+  const dockItems: Array<{ id: NavTab; label: string; icon: React.ElementType }> = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'family', label: 'Family', icon: Users },
+    { id: 'finance', label: 'Finance', icon: Wallet },
+    { id: 'memories', label: 'Memories', icon: Images },
+    { id: 'medical', label: 'Medical', icon: HeartPulse },
+  ];
+
+  const titleMap: Record<NavTab, { en: string; bn: string }> = {
+    home: { en: 'Good Evening, Ziaul', bn: 'শুভ সন্ধ্যা, জিয়াউল' },
+    family: { en: 'Family Members', bn: 'পরিবারের সদস্যবৃন্দ' },
+    finance: { en: 'Family Finance (৳)', bn: 'পারিবারিক হিসাব (৳)' },
+    memories: { en: 'Family Memories', bn: 'পারিবারিক স্মৃতি' },
+    lists: { en: 'Member Checklists', bn: 'কাজের তালিকা' },
+    medical: { en: 'Medical Vault', bn: 'স্বাস্থ্য ভল্ট' },
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F6F8F7] dark:bg-[#05070E] text-slate-900 dark:text-slate-100 flex">
+      {/* DESKTOP PREMIUM SIDEBAR */}
+      <aside className="hidden lg:flex flex-col w-[264px] shrink-0 m-4 rounded-[24px] bg-gradient-to-b from-[#0B3D26] via-[#0F5132] to-[#072A1A] dark:from-[#0B1324] dark:via-[#090F1E] dark:to-[#05070E] text-white p-4 border border-white/15 shadow-2xl relative overflow-hidden">
+        <div className="absolute -right-12 -top-12 w-44 h-44 rounded-full bg-[#2ECC71]/15 blur-2xl pointer-events-none" />
+
+        {/* Brand */}
+        <div className="flex items-center gap-3 px-1 mb-5 relative z-10">
+          <div className="w-10 h-10 rounded-xl bg-[#2ECC71] flex items-center justify-center shadow-lg shadow-emerald-950/30">
+            <ShieldCheck className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <div className="font-display text-lg font-bold leading-tight">FamilyHub</div>
+            <div className="text-[9px] font-bold tracking-widest text-emerald-300 uppercase">Private Vault</div>
+          </div>
+        </div>
+
+        {/* Household Switcher */}
+        <div className="rounded-2xl bg-white/10 border border-white/10 p-3 mb-3.5 relative z-10">
+          <div className="text-xs font-semibold">Rahman Household</div>
+          <div className="text-[11px] text-emerald-200/80 mt-0.5">6 Members · Dhaka</div>
+        </div>
+
+        {/* Quick Search */}
+        <div className="flex items-center gap-2 rounded-xl bg-black/25 border border-white/10 px-3 py-2 mb-5 text-xs text-emerald-100/75">
+          <Search className="w-3.5 h-3.5" />
+          <span className="flex-1">Quick search...</span>
+          <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-semibold">⌘K</span>
+        </div>
+
+        {/* Overview Nav */}
+        <div className="text-[10px] font-bold tracking-wider text-emerald-300/75 px-2 mb-2">OVERVIEW</div>
+        <nav className="space-y-1 mb-5">
+          {[
+            { id: 'home', label: 'Command Center', icon: Home },
+            { id: 'family', label: 'Family Directory', icon: Users, badge: '6' },
+            { id: 'finance', label: 'Finance (৳ BDT)', icon: Wallet },
+            { id: 'memories', label: 'Memories', icon: Images, badge: 'NEW', amber: true },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id as NavTab)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer relative ${
+                  active ? 'bg-white text-[#0F5132] shadow-md' : 'text-emerald-50/90 hover:bg-white/10'
+                }`}
+              >
+                {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-[#2ECC71]" />}
+                <Icon className="w-4 h-4" />
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item.amber ? 'bg-[#F59E0B] text-white' : 'bg-[#2ECC71]/25 text-emerald-100'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Care & Tasks */}
+        <div className="text-[10px] font-bold tracking-wider text-emerald-300/75 px-2 mb-2">CARE & TASKS</div>
+        <nav className="space-y-1 flex-1">
+          {[
+            { id: 'lists', label: 'Checklists', icon: CheckSquare, badge: String(remainingItems.length) },
+            { id: 'medical', label: 'Medical Vault', icon: HeartPulse, badge: '1', alert: true },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id as NavTab)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer relative ${
+                  active ? 'bg-white text-[#0F5132] shadow-md' : 'text-emerald-50/90 hover:bg-white/10'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item.alert ? 'bg-rose-500 text-white' : 'bg-[#2ECC71]/25 text-emerald-100'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Profile Card */}
+        <div className="rounded-2xl bg-white/10 border border-white/15 p-3 mt-4">
+          <div className="flex items-center gap-2.5 mb-3">
+            <PortraitAvatar memberKey="ziaul" size={38} ringColor="#2ECC71" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold truncate">Ziaul Hasan</div>
+              <div className="text-[10px] text-emerald-200/80">Admin · Mirpur-10</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => setLocked(true)}
+              className="py-1.5 rounded-lg bg-white/15 hover:bg-white/20 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Lock className="w-3 h-3" /> Lock
+            </button>
+            <button
+              onClick={() => setDarkMode((d) => !d)}
+              className="py-1.5 rounded-lg bg-[#2ECC71]/30 hover:bg-[#2ECC71]/40 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+            >
+              {darkMode ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
+              {darkMode ? 'Dark' : 'Light'}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT AREA */}
+      <div className="flex-1 flex flex-col min-w-0 pb-28 lg:pb-10">
+        {/* Mobile Emerald Header */}
+        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-12 relative overflow-hidden">
+          <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#2ECC71]/20 blur-2xl pointer-events-none" />
+          <div className="flex items-center justify-between relative z-10">
+            <div>
+              <h1 className="font-display text-xl font-bold tracking-tight">
+                {titleMap[activeTab][lang]}
+              </h1>
+              <p className="text-xs text-emerald-100/80 mt-0.5">Rahman Household · Mirpur-10, Dhaka</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
+                className="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-semibold cursor-pointer"
+              >
+                {lang === 'en' ? 'বাংলা' : 'EN'}
+              </button>
+              <button
+                onClick={() => setDarkMode((d) => !d)}
+                className="p-2 rounded-full bg-white/15 cursor-pointer"
+                title="Toggle Dark Mode"
+              >
+                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <PortraitAvatar memberKey="ziaul" size={34} ringColor="#2ECC71" />
+            </div>
+          </div>
+        </header>
+
+        {/* Desktop Header */}
+        <header className="hidden lg:flex items-center justify-between px-8 pt-7 pb-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold">{titleMap[activeTab][lang]}</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Rahman Household · Mirpur-10, Dhaka · ডিসেম্বর ২০২৬
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
+              className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold cursor-pointer"
+            >
+              {lang === 'en' ? 'EN / বাংলা' : 'বাংলা / EN'}
+            </button>
+            <button
+              onClick={() => setShowAddTx(true)}
+              className="px-4 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Quick Add (৳)
+            </button>
+          </div>
+        </header>
+
+        {/* Page Body */}
+        <main className="flex-1 -mt-6 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-5 lg:pt-2 max-w-6xl w-full mx-auto">
+          <AnimatePresence mode="wait">
+            {activeTab === 'home' && (
+              <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
+                {/* Top Bento Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Layered Hero Finance Card */}
+                  <div className="lg:col-span-7 relative pt-2.5">
+                    <div className="mx-4 h-6 rounded-t-[18px] bg-[#F59E0B]" />
+                    <div className="-mt-3 rounded-[24px] bg-[#2ECC71] dark:bg-gradient-to-br dark:from-[#111827] dark:to-[#0B1324] dark:border dark:border-emerald-500/35 p-5 text-white emerald-card-shadow">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-emerald-50">
+                          {lang === 'en' ? 'Net Family Balance' : 'পরিবারের মোট ব্যালেন্স'}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
+                          +12.4% vs Nov
+                        </span>
+                      </div>
+                      <div className="font-display tabular-nums text-3xl lg:text-4xl font-extrabold mt-1.5 mb-4">
+                        {formatBDT(netBalance)}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-2xl bg-white dark:bg-emerald-500/10 p-3 flex items-center gap-2.5 text-slate-900 dark:text-white">
+                          <div className="w-8 h-8 rounded-full bg-[#2ECC71] text-white flex items-center justify-center shrink-0">
+                            <ArrowUpRight className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalIncome)}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-300">Income</div>
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-white dark:bg-amber-500/10 p-3 flex items-center gap-2.5 text-slate-900 dark:text-white">
+                          <div className="w-8 h-8 rounded-full bg-[#F59E0B] text-white flex items-center justify-center shrink-0">
+                            <ArrowDownRight className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalExpense)}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-300">Expense</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Spotlights */}
+                  <div className="lg:col-span-5 grid grid-cols-2 lg:grid-cols-1 gap-3">
+                    <motion.div
+                      whileTap={FAMILYHUB_MOTION.pressTap}
+                      onClick={() => setActiveTab('family')}
+                      className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow flex items-center justify-between cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center gap-1 text-[10px] font-bold text-[#F59E0B]">
+                          <Cake className="w-3.5 h-3.5" /> NEXT BIRTHDAY
+                        </div>
+                        <div className="font-display text-sm font-bold mt-1">Nusrat Jahan</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">In 5 Days · Dec 12</div>
+                      </div>
+                      <PortraitAvatar memberKey="nusrat" size={38} ringColor="#F59E0B" className="hidden sm:block" />
+                    </motion.div>
+
+                    <motion.div
+                      whileTap={FAMILYHUB_MOTION.pressTap}
+                      onClick={() => setActiveTab('medical')}
+                      className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow flex items-center justify-between cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center gap-1 text-[10px] font-bold text-rose-500">
+                          <Stethoscope className="w-3.5 h-3.5" /> DOCTOR CHECKUP
+                        </div>
+                        <div className="font-display text-sm font-bold mt-1">Abbu (Cardio)</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">Tomorrow · 6:30 PM</div>
+                      </div>
+                      <PortraitAvatar memberKey="abbu" size={38} ringColor="#EF4444" className="hidden sm:block" />
+                    </motion.div>
+                  </div>
+                </div>
+
+                {/* Pending Checklists Preview */}
+                <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-display text-base font-bold">
+                      {lang === 'en' ? 'Pending Checklists' : 'বাকি কাজের তালিকা'}
+                    </h2>
+                    <button
+                      onClick={() => setActiveTab('lists')}
+                      className="text-xs font-semibold text-[#0F5132] dark:text-emerald-400 cursor-pointer"
+                    >
+                      See all →
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {checklists.slice(0, 3).map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => toggleCheck(item.id)}
+                        className={`flex items-center gap-3 p-3 rounded-2xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200/70 dark:border-white/5 cursor-pointer transition-opacity ${
+                          item.done ? 'opacity-50' : ''
+                        }`}
+                      >
+                        <div
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
+                            item.done ? 'bg-[#2ECC71] border-[#2ECC71] text-white' : 'border-slate-400'
+                          }`}
+                        >
+                          {item.done ? '✓' : ''}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className={`text-xs font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
+                            {item.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{item.category}</div>
+                        </div>
+                        <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400">
+                          {formatBDT(item.price)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'family' && (
+              <motion.div key="family" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
+                <div className="grid grid-cols-2 p-1 rounded-2xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 max-w-sm">
+                  <button
+                    onClick={() => setFamilySubTab('directory')}
+                    className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                      familySubTab === 'directory' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    Directory
+                  </button>
+                  <button
+                    onClick={() => setFamilySubTab('tree')}
+                    className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                      familySubTab === 'tree' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    Family Tree
+                  </button>
+                </div>
+
+                {familySubTab === 'directory' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {FAMILY_MEMBERS.map((m) => (
+                      <motion.div
+                        key={m.id}
+                        whileTap={FAMILYHUB_MOTION.pressTap}
+                        className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center gap-3.5 emerald-card-shadow"
+                      >
+                        <PortraitAvatar memberKey={m.key} size={50} ringColor={m.ringColor} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-display text-sm font-bold truncate">
+                              {lang === 'en' ? m.name : m.bnName}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold">
+                              {m.relation} · {2026 - m.birthYear}y
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {m.occupation} · {m.location}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-bold">
+                          {m.bloodGroup}
+                        </span>
+                        <a
+                          href={`tel:${m.phone}`}
+                          className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                        </a>
+                      </motion.div>
+                    ))}
+                  </div>
+                ) : (
+                  <FamilyTreeView onOpenMedical={() => setActiveTab('medical')} />
+                )}
+              </motion.div>
+            )}
+
+            {activeTab === 'finance' && (
+              <motion.div key="finance" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
+                <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-5 flex items-center gap-6 emerald-card-shadow">
+                  <svg width="110" height="110" viewBox="0 0 120 120" className="shrink-0">
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="12" />
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="#0F5132" strokeWidth="12" strokeDasharray="145 289" transform="rotate(-90 60 60)" />
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="#F59E0B" strokeWidth="12" strokeDasharray="80 289" strokeDashoffset="-155" transform="rotate(-90 60 60)" />
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="#2ECC71" strokeWidth="12" strokeDasharray="45 289" strokeDashoffset="-245" transform="rotate(-90 60 60)" />
+                    <text x="60" y="56" textAnchor="middle" fill="#64748B" fontSize="10">Spent</text>
+                    <text x="60" y="73" textAnchor="middle" fill="currentColor" fontSize="13" fontWeight="700">
+                      {formatBDT(totalExpense)}
+                    </text>
+                  </svg>
+                  <div className="flex-1 space-y-2 text-xs">
+                    <div className="flex justify-between"><span className="text-slate-500">● Household</span><span className="font-bold tabular-nums">৳ 34,200</span></div>
+                    <div className="flex justify-between"><span className="text-slate-500">● Medical</span><span className="font-bold tabular-nums text-[#F59E0B]">৳ 18,900</span></div>
+                    <div className="flex justify-between"><span className="text-slate-500">● Groceries</span><span className="font-bold tabular-nums text-[#2ECC71]">৳ 15,350</span></div>
+                  </div>
+                </div>
+
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {(['All', 'Self', 'Wife', 'Parents'] as const).map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => setFinanceMemberFilter(m)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                        financeMemberFilter === m
+                          ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                          : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-2.5">
+                  {filteredTransactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between emerald-card-shadow"
+                    >
+                      <div>
+                        <div className="text-sm font-semibold">{tx.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-semibold text-[#0F5132] dark:text-emerald-400">{tx.method}</span> · {tx.date}
+                        </div>
+                      </div>
+                      <div
+                        className={`font-display tabular-nums text-sm font-bold ${
+                          tx.type === 'income' ? 'text-[#2ECC71]' : 'text-[#F59E0B]'
+                        }`}
+                      >
+                        {tx.type === 'income' ? '+' : '-'} {formatBDT(tx.amount)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'memories' && (
+              <motion.div key="memories" {...FAMILYHUB_MOTION.viewSlide}>
+                <MemoriesView memories={memories} lang={lang} onAddMemory={handleQuickMemory} />
+              </motion.div>
+            )}
+
+            {activeTab === 'lists' && (
+              <motion.div key="lists" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {(['All', 'Household', "Wife's List", 'My List', 'Medicine'] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => setListFilter(cat)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+                        listFilter === cat
+                          ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                          : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 px-4 py-3 flex justify-between text-xs emerald-card-shadow">
+                  <span className="text-slate-500">{remainingItems.length} items remaining</span>
+                  <span className="font-display font-bold text-[#0F5132] dark:text-emerald-400 tabular-nums">
+                    Est. {formatBDT(remainingCost)}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {sortedChecklists.map((item) => (
+                    <motion.div
+                      layout
+                      key={item.id}
+                      onClick={() => toggleCheck(item.id)}
+                      className={`flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 cursor-pointer emerald-card-shadow transition-opacity ${
+                        item.done ? 'opacity-50' : ''
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
+                          item.done ? 'bg-[#2ECC71] border-[#2ECC71] text-white' : 'border-slate-400'
+                        }`}
+                      >
+                        {item.done ? '✓' : ''}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className={`text-sm font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{item.category}</div>
+                      </div>
+                      <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400">
+                        {formatBDT(item.price)}
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={handleAddChecklist}
+                  className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-2 flex gap-2 emerald-card-shadow"
+                >
+                  <input
+                    value={quickAdd}
+                    onChange={(e) => setQuickAdd(e.target.value)}
+                    placeholder="Add item (e.g. Miniket Rice 25kg)..."
+                    className="flex-1 bg-transparent px-3 text-sm outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#2ECC71] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </form>
+              </motion.div>
+            )}
+
+            {activeTab === 'medical' && (
+              <motion.div key="medical" {...FAMILYHUB_MOTION.viewSlide}>
+                <MedicalVaultView />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+      </div>
+
+      {/* MOBILE MORPHING + FAB */}
+      <div className="lg:hidden fixed right-4 bottom-24 z-40 flex flex-col items-end gap-2">
+        <AnimatePresence>
+          {fabOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.92 }}
+              transition={FAMILYHUB_MOTION.tactileSpring}
+              className="flex flex-col gap-2"
+            >
+              <button
+                onClick={() => {
+                  setFabOpen(false);
+                  setShowAddTx(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold shadow-lg cursor-pointer"
+              >
+                💸 Add Expense (৳)
+              </button>
+              <button
+                onClick={() => {
+                  setFabOpen(false);
+                  setActiveTab('lists');
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold shadow-lg cursor-pointer"
+              >
+                ✅ Checklists
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <motion.button
+          whileTap={FAMILYHUB_MOTION.pressTap}
+          animate={{ rotate: fabOpen ? 45 : 0 }}
+          onClick={() => setFabOpen((o) => !o)}
+          className="w-12 h-12 rounded-full bg-[#2ECC71] text-white shadow-lg shadow-emerald-600/30 flex items-center justify-center cursor-pointer"
+        >
+          <Plus className="w-6 h-6" />
+        </motion.button>
+      </div>
+
+      {/* MOBILE FLOATING BOTTOM DOCK */}
+      <nav className="lg:hidden fixed left-4 right-4 bottom-4 h-16 rounded-[28px] bg-white/95 dark:bg-[#0F1629]/85 backdrop-blur-xl border border-slate-200 dark:border-white/10 shadow-2xl grid grid-cols-5 p-1.5 z-40">
+        {dockItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[22px] text-[10px] font-semibold cursor-pointer transition-colors ${
+                active ? 'text-white' : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="dock-pill"
+                  transition={FAMILYHUB_MOTION.dockPill}
+                  className="absolute inset-0 rounded-[22px] bg-[#0F5132] dark:bg-emerald-500"
+                />
+              )}
+              <Icon className="w-4 h-4 relative z-10" />
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* ADD TRANSACTION MODAL */}
+      <AnimatePresence>
+        {showAddTx && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          >
+            <motion.form
+              initial={{ scale: 0.95, y: 12 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.95, y: 12 }}
+              onSubmit={handleAddTx}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold">Add BDT Transaction</h3>
+                <button type="button" onClick={() => setShowAddTx(false)} className="cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['expense', 'income'] as const).map((tp) => (
+                  <button
+                    key={tp}
+                    type="button"
+                    onClick={() => setTxType(tp)}
+                    className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
+                      txType === tp
+                        ? 'bg-[#0F5132] text-white'
+                        : 'bg-[#F6F8F7] dark:bg-[#0F1629] text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {tp}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={txTitle}
+                onChange={(e) => setTxTitle(e.target.value)}
+                placeholder="Title (e.g. Shwapno Groceries)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-sm outline-none"
+              />
+              <input
+                type="number"
+                value={txAmount}
+                onChange={(e) => setTxAmount(e.target.value)}
+                placeholder="Amount in ৳ BDT"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-sm outline-none"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer"
+              >
+                Save Transaction
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

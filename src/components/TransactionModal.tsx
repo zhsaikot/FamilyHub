@@ -14,7 +14,7 @@ interface TransactionModalProps {
   onOpenCategories: () => void;
 }
 
-const METHODS: Transaction['method'][] = ['bKash', 'City Bank', 'Cash', 'Nagad'];
+const METHODS: Transaction['method'][] = ['bKash', 'Bank', 'Cash', 'Nagad'];
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   members,
@@ -29,7 +29,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [title, setTitle] = useState(initialTx?.title || '');
   const [amount, setAmount] = useState(initialTx ? String(initialTx.amount) : '');
   const [category, setCategory] = useState(initialTx?.category || categories[0]?.name || 'Household');
-  const [method, setMethod] = useState<Transaction['method']>(initialTx?.method || 'bKash');
+  const [method, setMethod] = useState<Transaction['method']>(
+    initialTx?.method === ('City Bank' as Transaction['method']) ? 'Bank' : initialTx?.method || 'bKash'
+  );
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(
     initialTx?.memberIds?.length ? initialTx.memberIds : members[0] ? [members[0].id] : []
   );

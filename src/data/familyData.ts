@@ -32,7 +32,7 @@ export interface FinanceCategory {
 export interface Transaction {
   id: string;
   title: string;
-  method: 'bKash' | 'City Bank' | 'Cash' | 'Nagad';
+  method: 'bKash' | 'Bank' | 'Cash' | 'Nagad';
   date: string;
   amount: number;
   type: 'income' | 'expense';
@@ -265,10 +265,10 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
 
 export const INITIAL_TRANSACTIONS: Transaction[] = [
   { id: 't1', title: 'Shwapno Super Shop', method: 'bKash', date: 'Today, 4:15 PM', amount: 3450, type: 'expense', category: 'Groceries', memberIds: ['1', '2'] },
-  { id: 't2', title: 'Monthly Salary Credit', method: 'City Bank', date: 'Dec 1, 2026', amount: 115000, type: 'income', category: 'Salary', memberIds: ['1'] },
+  { id: 't2', title: 'Monthly Salary Credit', method: 'Bank', date: 'Dec 1, 2026', amount: 115000, type: 'income', category: 'Salary', memberIds: ['1'] },
   { id: 't3', title: 'Lazz Pharma — Abbu', method: 'Cash', date: 'Dec 5, 2026', amount: 2180, type: 'expense', category: 'Medical', memberIds: ['3', '4'] },
   { id: 't4', title: 'DESCO Utility Bill', method: 'bKash', date: 'Dec 3, 2026', amount: 3120, type: 'expense', category: 'Utilities', memberIds: ['1'] },
-  { id: 't5', title: 'UX Design Retainer', method: 'City Bank', date: 'Dec 2, 2026', amount: 30000, type: 'income', category: 'Salary', memberIds: ['2'] },
+  { id: 't5', title: 'UX Design Retainer', method: 'Bank', date: 'Dec 2, 2026', amount: 30000, type: 'income', category: 'Salary', memberIds: ['2'] },
 ];
 
 export const INITIAL_CHECKLISTS: ChecklistItem[] = [

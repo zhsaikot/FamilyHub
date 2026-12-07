@@ -1,31 +1,33 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ZoomIn, ZoomOut, Maximize2, Phone, HeartPulse, MapPin, X } from 'lucide-react';
-import { FAMILY_MEMBERS, FamilyMember } from '../data/familyData';
+import { ZoomIn, ZoomOut, Maximize2, Phone, HeartPulse, MapPin, X, Pencil } from 'lucide-react';
+import { FamilyMember, calculateAge } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
 interface FamilyTreeViewProps {
+  members: FamilyMember[];
   onOpenMedical: () => void;
+  onEditMember: (member: FamilyMember) => void;
 }
 
-export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical }) => {
+export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, onOpenMedical, onEditMember }) => {
   const [scale, setScale] = useState(1);
-  const [selected, setSelected] = useState<FamilyMember | null>(FAMILY_MEMBERS[0]);
+  const [selectedId, setSelectedId] = useState<string | null>(members[0]?.id || null);
 
-  const abbu = FAMILY_MEMBERS.find((m) => m.key === 'abbu')!;
-  const ammu = FAMILY_MEMBERS.find((m) => m.key === 'ammu')!;
-  const ziaul = FAMILY_MEMBERS.find((m) => m.key === 'ziaul')!;
-  const nusrat = FAMILY_MEMBERS.find((m) => m.key === 'nusrat')!;
-  const ayaan = FAMILY_MEMBERS.find((m) => m.key === 'ayaan')!;
+  const selected = members.find((m) => m.id === selectedId) || null;
 
-  const currentYear = 2026;
+  const parents = members.filter((m) => /father|mother/i.test(m.relation));
+  const selfNode = members.find((m) => /self/i.test(m.relation)) || members[0];
+  const others = members.filter(
+    (m) => m.id !== selfNode?.id && !parents.some((p) => p.id === m.id)
+  );
 
   const TreeNode = ({ member, highlight = false }: { member: FamilyMember; highlight?: boolean }) => (
     <motion.button
       whileTap={FAMILYHUB_MOTION.pressTap}
-      onClick={() => setSelected(member)}
-      className={`flex flex-col items-center p-2.5 rounded-2xl border transition-all cursor-pointer min-w-[122px] ${
+      onClick={() => setSelectedId(member.id)}
+      className={`flex flex-col items-center p-2.5 rounded-2xl border transition-all cursor-pointer min-w-[116px] ${
         highlight
           ? 'bg-[#0F5132] dark:bg-emerald-500/20 border-[#0F5132] dark:border-emerald-400 text-white shadow-lg shadow-emerald-900/20'
           : 'bg-white dark:bg-[#0F1629] border-slate-200 dark:border-white/10 text-slate-900 dark:text-slate-100 emerald-card-shadow'
@@ -36,7 +38,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
       </div>
       <span className="font-display text-xs font-bold leading-tight">{member.name}</span>
       <span className={`text-[10px] mt-0.5 ${highlight ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
-        {member.relation} · {currentYear - member.birthYear}y
+        {member.relation} · {calculateAge(member.birthday)}y
       </span>
     </motion.button>
   );
@@ -44,7 +46,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
   return (
     <div className="relative">
       <div
-        className="relative h-[430px] rounded-[24px] bg-white dark:bg-[#090D18] border border-slate-200 dark:border-white/10 overflow-hidden emerald-card-shadow"
+        className="relative min-h-[430px] rounded-[24px] bg-white dark:bg-[#090D18] border border-slate-200 dark:border-white/10 overflow-hidden emerald-card-shadow"
         style={{
           backgroundImage: 'radial-gradient(rgba(100,116,139,0.22) 1px, transparent 1px)',
           backgroundSize: '18px 18px',
@@ -53,35 +55,38 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
         <motion.div
           animate={{ scale }}
           transition={FAMILYHUB_MOTION.tactileSpring}
-          className="w-full h-full flex flex-col items-center justify-center gap-10 p-4 origin-center"
+          className="w-full h-full flex flex-col items-center justify-center gap-10 p-6 origin-center"
         >
-          {/* Generation 1: Parents */}
-          <div className="flex items-center gap-6 relative z-10">
-            <TreeNode member={abbu} />
-            <TreeNode member={ammu} />
-          </div>
+          {parents.length > 0 && (
+            <div className="flex flex-wrap justify-center items-center gap-5 relative z-10">
+              {parents.map((p) => (
+                <TreeNode key={p.id} member={p} />
+              ))}
+            </div>
+          )}
 
-          {/* Generation 2: Self */}
-          <div className="relative z-10">
-            <TreeNode member={ziaul} highlight />
-          </div>
+          {selfNode && (
+            <div className="relative z-10">
+              <TreeNode member={selfNode} highlight />
+            </div>
+          )}
 
-          {/* Generation 3: Spouse & Child */}
-          <div className="flex items-center gap-6 relative z-10">
-            <TreeNode member={nusrat} />
-            <TreeNode member={ayaan} />
-          </div>
+          {others.length > 0 && (
+            <div className="flex flex-wrap justify-center items-center gap-5 relative z-10">
+              {others.map((o) => (
+                <TreeNode key={o.id} member={o} />
+              ))}
+            </div>
+          )}
         </motion.div>
 
-        {/* Curved Bezier Connectors */}
         <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 430" preserveAspectRatio="none">
-          <path d="M 115 110 C 115 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" fill="none" />
-          <path d="M 245 110 C 245 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" fill="none" />
-          <path d="M 180 245 C 180 285, 115 285, 115 320" stroke="#2ECC71" strokeWidth="2" fill="none" />
-          <path d="M 180 245 C 180 285, 245 285, 245 320" stroke="#2ECC71" strokeWidth="2" fill="none" />
+          <path d="M 115 110 C 115 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
+          <path d="M 245 110 C 245 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
+          <path d="M 180 245 C 180 285, 115 285, 115 320" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
+          <path d="M 180 245 C 180 285, 245 285, 245 320" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
         </svg>
 
-        {/* Zoom Controls */}
         <div className="absolute right-3 bottom-3 flex flex-col gap-1.5 z-20">
           <button
             onClick={() => setScale((s) => Math.min(1.35, s + 0.12))}
@@ -104,7 +109,6 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
         </div>
       </div>
 
-      {/* Profile Preview Bottom Sheet */}
       <AnimatePresence>
         {selected && (
           <motion.div
@@ -120,7 +124,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{selected.name}</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {selected.relation} · {currentYear - selected.birthYear}y · {selected.occupation}
+                    {selected.relation} · {calculateAge(selected.birthday)}y · {selected.occupation}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1">
                     <MapPin className="w-3.5 h-3.5 text-[#0F5132] dark:text-emerald-400" />
@@ -133,7 +137,14 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ onOpenMedical })
                   {selected.bloodGroup}
                 </span>
                 <button
-                  onClick={() => setSelected(null)}
+                  onClick={() => onEditMember(selected)}
+                  className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  title="Edit Member"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setSelectedId(null)}
                   className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-4 h-4" />

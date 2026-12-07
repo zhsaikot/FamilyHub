@@ -19,13 +19,23 @@ import {
   Cake,
   Stethoscope,
   X,
+  Pencil,
+  UserPlus,
+  CalendarDays,
 } from 'lucide-react';
 import {
   FAMILY_MEMBERS,
+  INITIAL_HOUSEHOLD,
   INITIAL_TRANSACTIONS,
   INITIAL_CHECKLISTS,
   INITIAL_MEMORIES,
+  FamilyMember,
+  HouseholdInfo,
   formatBDT,
+  calculateAge,
+  getNextBirthday,
+  getTimeGreeting,
+  formatLiveDate,
   Transaction,
   ChecklistItem,
   MemoryItem,
@@ -35,38 +45,79 @@ import { PinLockScreen } from './components/PinLockScreen';
 import { FamilyTreeView } from './components/FamilyTreeView';
 import { MemoriesView } from './components/MemoriesView';
 import { MedicalVaultView } from './components/MedicalVaultView';
+import { MemberModal } from './components/MemberModal';
+import { HouseholdModal } from './components/HouseholdModal';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
 type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
 
+function useStoredState<T>(key: string, initial: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [val, setVal] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) as T) : initial;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [key, val]);
+  return [val, setVal];
+}
+
 export default function App() {
   const [locked, setLocked] = useState(true);
-  const [darkMode, setDarkMode] = useState(false); // Emerald Light is primary; Dark Mode optional
+  const [darkMode, setDarkMode] = useState(false);
   const [lang, setLang] = useState<'en' | 'bn'>('en');
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [familySubTab, setFamilySubTab] = useState<'directory' | 'tree'>('directory');
 
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
-  const [financeMemberFilter, setFinanceMemberFilter] = useState<'All' | 'Self' | 'Wife' | 'Parents'>('All');
+  // Live Clock for Date & Greeting
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
-  const [checklists, setChecklists] = useState<ChecklistItem[]>(INITIAL_CHECKLISTS);
+  // Persisted Family, Household, Finance, Checklists, Memories
+  const [members, setMembers] = useStoredState<FamilyMember[]>('fh_members_v1', FAMILY_MEMBERS);
+  const [household, setHousehold] = useStoredState<HouseholdInfo>('fh_household_v1', INITIAL_HOUSEHOLD);
+  const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v1', INITIAL_TRANSACTIONS);
+  const [checklists, setChecklists] = useStoredState<ChecklistItem[]>('fh_lists_v1', INITIAL_CHECKLISTS);
+  const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v1', INITIAL_MEMORIES);
+
+  const [financeMemberFilter, setFinanceMemberFilter] = useState<'All' | 'Self' | 'Wife' | 'Parents'>('All');
   const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
   const [quickAdd, setQuickAdd] = useState('');
 
-  const [memories, setMemories] = useState<MemoryItem[]>(INITIAL_MEMORIES);
   const [fabOpen, setFabOpen] = useState(false);
   const [showAddTx, setShowAddTx] = useState(false);
   const [txTitle, setTxTitle] = useState('');
   const [txAmount, setTxAmount] = useState('');
   const [txType, setTxType] = useState<'expense' | 'income'>('expense');
 
+  // Member & Household Edit Modals
+  const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
+  const [householdModalOpen, setHouseholdModalOpen] = useState(false);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  const selfMember = members.find((m) => m.relation.toLowerCase() === 'self') || members[0];
+  const selfFirstName = selfMember?.name.split(' ')[0] || 'Ziaul';
+
   const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const netBalance = 207950 + totalIncome - totalExpense;
+
+  const nextBday = getNextBirthday(members);
 
   const filteredTransactions =
     financeMemberFilter === 'All'
@@ -82,6 +133,21 @@ export default function App() {
 
   const toggleCheck = (id: number) => {
     setChecklists((prev) => prev.map((c) => (c.id === id ? { ...c, done: !c.done } : c)));
+  };
+
+  const handleSaveMember = (saved: FamilyMember) => {
+    setMembers((prev) => {
+      const exists = prev.some((m) => m.id === saved.id);
+      return exists ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved];
+    });
+    setMemberModalOpen(false);
+    setEditingMember(null);
+  };
+
+  const handleDeleteMember = (id: string) => {
+    setMembers((prev) => prev.filter((m) => m.id !== id));
+    setMemberModalOpen(false);
+    setEditingMember(null);
   };
 
   const handleAddChecklist = (e: React.FormEvent) => {
@@ -120,14 +186,14 @@ export default function App() {
     setMemories((prev) => [
       {
         id: String(Date.now()),
-        title: 'Evening Tea at Mirpur-10',
-        bnTitle: 'মিরপুর-১০ এ সন্ধ্যার আড্ডা',
-        location: 'Mirpur-10, Dhaka',
-        date: 'Dec 7, 2026',
+        title: `Evening Tea at ${household.location}`,
+        bnTitle: 'সন্ধ্যার পারিবারিক আড্ডা',
+        location: household.location,
+        date: formatLiveDate(now, 'en'),
         photosCount: 6,
         tag: 'Trips',
         accent: '#2ECC71',
-        memberKey: 'ziaul',
+        memberKey: selfMember?.key || 'ziaul',
       },
       ...prev,
     ]);
@@ -145,8 +211,11 @@ export default function App() {
     { id: 'medical', label: 'Medical', icon: HeartPulse },
   ];
 
+  const greetingText = `${getTimeGreeting(now, lang)}, ${selfFirstName}`;
+  const liveDateLabel = formatLiveDate(now, lang);
+
   const titleMap: Record<NavTab, { en: string; bn: string }> = {
-    home: { en: 'Good Evening, Ziaul', bn: 'শুভ সন্ধ্যা, জিয়াউল' },
+    home: { en: greetingText, bn: greetingText },
     family: { en: 'Family Members', bn: 'পরিবারের সদস্যবৃন্দ' },
     finance: { en: 'Family Finance (৳)', bn: 'পারিবারিক হিসাব (৳)' },
     memories: { en: 'Family Memories', bn: 'পারিবারিক স্মৃতি' },
@@ -171,11 +240,20 @@ export default function App() {
           </div>
         </div>
 
-        {/* Household Switcher */}
-        <div className="rounded-2xl bg-white/10 border border-white/10 p-3 mb-3.5 relative z-10">
-          <div className="text-xs font-semibold">Rahman Household</div>
-          <div className="text-[11px] text-emerald-200/80 mt-0.5">6 Members · Dhaka</div>
-        </div>
+        {/* Editable Household Switcher */}
+        <button
+          onClick={() => setHouseholdModalOpen(true)}
+          className="w-full text-left rounded-2xl bg-white/10 hover:bg-white/15 border border-white/10 p-3 mb-3.5 relative z-10 transition-colors cursor-pointer group"
+          title="Edit Household Details"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold truncate">{household.name}</span>
+            <Pencil className="w-3 h-3 text-emerald-200 opacity-70 group-hover:opacity-100" />
+          </div>
+          <div className="text-[11px] text-emerald-200/80 mt-0.5 truncate">
+            {members.length} Members · {household.location}
+          </div>
+        </button>
 
         {/* Quick Search */}
         <div className="flex items-center gap-2 rounded-xl bg-black/25 border border-white/10 px-3 py-2 mb-5 text-xs text-emerald-100/75">
@@ -189,7 +267,7 @@ export default function App() {
         <nav className="space-y-1 mb-5">
           {[
             { id: 'home', label: 'Command Center', icon: Home },
-            { id: 'family', label: 'Family Directory', icon: Users, badge: '6' },
+            { id: 'family', label: 'Family Directory', icon: Users, badge: String(members.length) },
             { id: 'finance', label: 'Finance (৳ BDT)', icon: Wallet },
             { id: 'memories', label: 'Memories', icon: Images, badge: 'NEW', amber: true },
           ].map((item) => {
@@ -253,15 +331,29 @@ export default function App() {
           })}
         </nav>
 
-        {/* Bottom Profile Card */}
+        {/* Bottom Editable Profile Card */}
         <div className="rounded-2xl bg-white/10 border border-white/15 p-3 mt-4">
-          <div className="flex items-center gap-2.5 mb-3">
-            <PortraitAvatar memberKey="ziaul" size={38} ringColor="#2ECC71" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">Ziaul Hasan</div>
-              <div className="text-[10px] text-emerald-200/80">Admin · Mirpur-10</div>
+          <button
+            onClick={() => {
+              if (selfMember) {
+                setEditingMember(selfMember);
+                setMemberModalOpen(true);
+              }
+            }}
+            className="w-full flex items-center gap-2.5 mb-3 text-left cursor-pointer group"
+            title="Edit My Profile"
+          >
+            <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} size={38} ringColor="#2ECC71" />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                {selfMember?.name || 'Ziaul Hasan'}
+                <Pencil className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100" />
+              </div>
+              <div className="text-[10px] text-emerald-200/80 truncate">
+                Admin · {selfMember?.location || household.location}
+              </div>
             </div>
-          </div>
+          </button>
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => setLocked(true)}
@@ -290,7 +382,10 @@ export default function App() {
               <h1 className="font-display text-xl font-bold tracking-tight">
                 {titleMap[activeTab][lang]}
               </h1>
-              <p className="text-xs text-emerald-100/80 mt-0.5">Rahman Household · Mirpur-10, Dhaka</p>
+              <p className="text-xs text-emerald-100/85 mt-0.5 flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5" />
+                {liveDateLabel} · {household.name}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -306,7 +401,17 @@ export default function App() {
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
-              <PortraitAvatar memberKey="ziaul" size={34} ringColor="#2ECC71" />
+              <button
+                onClick={() => {
+                  if (selfMember) {
+                    setEditingMember(selfMember);
+                    setMemberModalOpen(true);
+                  }
+                }}
+                className="cursor-pointer"
+              >
+                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} size={34} ringColor="#2ECC71" />
+              </button>
             </div>
           </div>
         </header>
@@ -315,8 +420,18 @@ export default function App() {
         <header className="hidden lg:flex items-center justify-between px-8 pt-7 pb-4">
           <div>
             <h1 className="font-display text-2xl font-bold">{titleMap[activeTab][lang]}</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Rahman Household · Mirpur-10, Dhaka · ডিসেম্বর ২০২৬
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-medium text-[#0F5132] dark:text-emerald-400">
+                <CalendarDays className="w-3.5 h-3.5" />
+                {liveDateLabel}
+              </span>
+              <span>·</span>
+              <button
+                onClick={() => setHouseholdModalOpen(true)}
+                className="hover:underline cursor-pointer"
+              >
+                {household.name} · {household.location}
+              </button>
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -340,9 +455,7 @@ export default function App() {
           <AnimatePresence mode="wait">
             {activeTab === 'home' && (
               <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
-                {/* Top Bento Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  {/* Layered Hero Finance Card */}
                   <div className="lg:col-span-7 relative pt-2.5">
                     <div className="mx-4 h-6 rounded-t-[18px] bg-[#F59E0B]" />
                     <div className="-mt-3 rounded-[24px] bg-[#2ECC71] dark:bg-gradient-to-br dark:from-[#111827] dark:to-[#0B1324] dark:border dark:border-emerald-500/35 p-5 text-white emerald-card-shadow">
@@ -381,22 +494,26 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Spotlights */}
+                  {/* Dynamic Spotlights */}
                   <div className="lg:col-span-5 grid grid-cols-2 lg:grid-cols-1 gap-3">
-                    <motion.div
-                      whileTap={FAMILYHUB_MOTION.pressTap}
-                      onClick={() => setActiveTab('family')}
-                      className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow flex items-center justify-between cursor-pointer"
-                    >
-                      <div>
-                        <div className="flex items-center gap-1 text-[10px] font-bold text-[#F59E0B]">
-                          <Cake className="w-3.5 h-3.5" /> NEXT BIRTHDAY
+                    {nextBday && (
+                      <motion.div
+                        whileTap={FAMILYHUB_MOTION.pressTap}
+                        onClick={() => setActiveTab('family')}
+                        className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow flex items-center justify-between cursor-pointer"
+                      >
+                        <div>
+                          <div className="flex items-center gap-1 text-[10px] font-bold text-[#F59E0B]">
+                            <Cake className="w-3.5 h-3.5" /> NEXT BIRTHDAY
+                          </div>
+                          <div className="font-display text-sm font-bold mt-1">{nextBday.member.name}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {nextBday.daysLeft === 0 ? 'Today!' : `In ${nextBday.daysLeft} Days`} · {nextBday.dateLabel}
+                          </div>
                         </div>
-                        <div className="font-display text-sm font-bold mt-1">Nusrat Jahan</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">In 5 Days · Dec 12</div>
-                      </div>
-                      <PortraitAvatar memberKey="nusrat" size={38} ringColor="#F59E0B" className="hidden sm:block" />
-                    </motion.div>
+                        <PortraitAvatar memberKey={nextBday.member.key} size={38} ringColor="#F59E0B" className="hidden sm:block" />
+                      </motion.div>
+                    )}
 
                     <motion.div
                       whileTap={FAMILYHUB_MOTION.pressTap}
@@ -462,28 +579,41 @@ export default function App() {
 
             {activeTab === 'family' && (
               <motion.div key="family" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
-                <div className="grid grid-cols-2 p-1 rounded-2xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 max-w-sm">
-                  <button
-                    onClick={() => setFamilySubTab('directory')}
-                    className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-                      familySubTab === 'directory' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
-                    }`}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="grid grid-cols-2 p-1 rounded-2xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 w-64">
+                    <button
+                      onClick={() => setFamilySubTab('directory')}
+                      className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                        familySubTab === 'directory' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                      }`}
+                    >
+                      Directory
+                    </button>
+                    <button
+                      onClick={() => setFamilySubTab('tree')}
+                      className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                        familySubTab === 'tree' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                      }`}
+                    >
+                      Family Tree
+                    </button>
+                  </div>
+
+                  <motion.button
+                    whileTap={FAMILYHUB_MOTION.pressTap}
+                    onClick={() => {
+                      setEditingMember(null);
+                      setMemberModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-full bg-[#0F5132] dark:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
-                    Directory
-                  </button>
-                  <button
-                    onClick={() => setFamilySubTab('tree')}
-                    className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-                      familySubTab === 'tree' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
-                    }`}
-                  >
-                    Family Tree
-                  </button>
+                    <UserPlus className="w-3.5 h-3.5" /> Add Member
+                  </motion.button>
                 </div>
 
                 {familySubTab === 'directory' ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {FAMILY_MEMBERS.map((m) => (
+                    {members.map((m) => (
                       <motion.div
                         key={m.id}
                         whileTap={FAMILYHUB_MOTION.pressTap}
@@ -496,16 +626,29 @@ export default function App() {
                               {lang === 'en' ? m.name : m.bnName}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold">
-                              {m.relation} · {2026 - m.birthYear}y
+                              {m.relation} · {calculateAge(m.birthday)}y
                             </span>
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                             {m.occupation} · {m.location}
                           </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            🎂 {m.birthday}
+                          </div>
                         </div>
                         <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-bold">
                           {m.bloodGroup}
                         </span>
+                        <button
+                          onClick={() => {
+                            setEditingMember(m);
+                            setMemberModalOpen(true);
+                          }}
+                          className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
+                          title="Edit Details"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                         <a
                           href={`tel:${m.phone}`}
                           className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400"
@@ -516,7 +659,14 @@ export default function App() {
                     ))}
                   </div>
                 ) : (
-                  <FamilyTreeView onOpenMedical={() => setActiveTab('medical')} />
+                  <FamilyTreeView
+                    members={members}
+                    onOpenMedical={() => setActiveTab('medical')}
+                    onEditMember={(m) => {
+                      setEditingMember(m);
+                      setMemberModalOpen(true);
+                    }}
+                  />
                 )}
               </motion.div>
             )}
@@ -665,7 +815,7 @@ export default function App() {
 
             {activeTab === 'medical' && (
               <motion.div key="medical" {...FAMILYHUB_MOTION.viewSlide}>
-                <MedicalVaultView />
+                <MedicalVaultView members={members} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -695,11 +845,12 @@ export default function App() {
               <button
                 onClick={() => {
                   setFabOpen(false);
-                  setActiveTab('lists');
+                  setEditingMember(null);
+                  setMemberModalOpen(true);
                 }}
                 className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold shadow-lg cursor-pointer"
               >
-                ✅ Checklists
+                👤 Add Family Member
               </button>
             </motion.div>
           )}
@@ -741,7 +892,7 @@ export default function App() {
         })}
       </nav>
 
-      {/* ADD TRANSACTION MODAL */}
+      {/* MODALS */}
       <AnimatePresence>
         {showAddTx && (
           <motion.div
@@ -800,6 +951,29 @@ export default function App() {
               </button>
             </motion.form>
           </motion.div>
+        )}
+
+        {memberModalOpen && (
+          <MemberModal
+            member={editingMember}
+            onClose={() => {
+              setMemberModalOpen(false);
+              setEditingMember(null);
+            }}
+            onSave={handleSaveMember}
+            onDelete={handleDeleteMember}
+          />
+        )}
+
+        {householdModalOpen && (
+          <HouseholdModal
+            household={household}
+            onClose={() => setHouseholdModalOpen(false)}
+            onSave={(info) => {
+              setHousehold(info);
+              setHouseholdModalOpen(false);
+            }}
+          />
         )}
       </AnimatePresence>
     </div>

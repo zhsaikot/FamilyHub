@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Phone, Pill, Calendar, FileText } from 'lucide-react';
-import { FAMILY_MEMBERS } from '../data/familyData';
+import { FamilyMember } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
-export const MedicalVaultView: React.FC = () => {
-  const [selectedId, setSelectedId] = useState('3'); // Abbu default
+interface MedicalVaultViewProps {
+  members: FamilyMember[];
+}
+
+export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({ members }) => {
+  const [selectedId, setSelectedId] = useState(members[2]?.id || members[0]?.id || '1');
   const [tab, setTab] = useState<'meds' | 'checkups' | 'reports'>('meds');
 
-  const member = FAMILY_MEMBERS.find((m) => m.id === selectedId) || FAMILY_MEMBERS[2];
+  const member = members.find((m) => m.id === selectedId) || members[0];
+
+  if (!member) return null;
 
   return (
     <div className="space-y-4">
-      {/* Member Avatar Selector */}
       <div className="flex gap-3.5 overflow-x-auto pb-1">
-        {FAMILY_MEMBERS.slice(0, 5).map((m) => {
-          const active = m.id === selectedId;
+        {members.map((m) => {
+          const active = m.id === member.id;
           return (
             <button
               key={m.id}
@@ -42,7 +47,6 @@ export const MedicalVaultView: React.FC = () => {
         })}
       </div>
 
-      {/* Pinned Emergency Card */}
       <div className="rounded-[22px] bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 p-4 emerald-card-shadow">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold tracking-wide text-rose-600 dark:text-rose-400 uppercase">
@@ -65,7 +69,6 @@ export const MedicalVaultView: React.FC = () => {
         </motion.a>
       </div>
 
-      {/* Sub Tabs */}
       <div className="flex gap-2">
         {[
           { id: 'meds', label: 'Daily Meds', icon: Pill },

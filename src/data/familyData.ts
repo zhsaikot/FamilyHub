@@ -6,7 +6,7 @@ export interface FamilyMember {
   name: string;
   bnName: string;
   relation: string;
-  birthYear: number;
+  birthday: string; // YYYY-MM-DD
   occupation: string;
   location: string;
   bloodGroup: string;
@@ -14,6 +14,11 @@ export interface FamilyMember {
   allergies?: string;
   doctor?: string;
   ringColor: string;
+}
+
+export interface HouseholdInfo {
+  name: string;
+  location: string;
 }
 
 export interface Transaction {
@@ -52,6 +57,58 @@ export const formatBDT = (amount: number): string => {
   return `৳ ${Math.abs(amount).toLocaleString('en-IN')}`;
 };
 
+export const calculateAge = (birthday: string): number => {
+  const dob = new Date(birthday);
+  if (Number.isNaN(dob.getTime())) return 0;
+  const now = new Date();
+  let age = now.getFullYear() - dob.getFullYear();
+  const m = now.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
+  return Math.max(0, age);
+};
+
+export const getNextBirthday = (members: FamilyMember[]): { member: FamilyMember; daysLeft: number; dateLabel: string } | null => {
+  if (!members.length) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let best: { member: FamilyMember; daysLeft: number; dateLabel: string } | null = null;
+
+  for (const m of members) {
+    const parts = m.birthday.split('-').map(Number);
+    if (parts.length !== 3) continue;
+    const [, month, day] = parts;
+    let next = new Date(today.getFullYear(), month - 1, day);
+    if (next < today) next = new Date(today.getFullYear() + 1, month - 1, day);
+    const daysLeft = Math.round((next.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const dateLabel = next.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (!best || daysLeft < best.daysLeft) {
+      best = { member: m, daysLeft, dateLabel };
+    }
+  }
+  return best;
+};
+
+export const getTimeGreeting = (date: Date, lang: 'en' | 'bn'): string => {
+  const h = date.getHours();
+  if (h < 12) return lang === 'en' ? 'Good Morning' : 'শুভ সকাল';
+  if (h < 17) return lang === 'en' ? 'Good Afternoon' : 'শুভ অপরাহ্ন';
+  return lang === 'en' ? 'Good Evening' : 'শুভ সন্ধ্যা';
+};
+
+export const formatLiveDate = (date: Date, lang: 'en' | 'bn'): string => {
+  return date.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
+export const INITIAL_HOUSEHOLD: HouseholdInfo = {
+  name: 'Rahman Household',
+  location: 'Mirpur-10, Dhaka',
+};
+
 export const FAMILY_MEMBERS: FamilyMember[] = [
   {
     id: '1',
@@ -59,7 +116,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Ziaul Hasan',
     bnName: 'জিয়াউল হাসান',
     relation: 'Self',
-    birthYear: 1995,
+    birthday: '1995-05-14',
     occupation: 'Software Architect',
     location: 'Mirpur-10, Dhaka',
     bloodGroup: 'O+',
@@ -74,7 +131,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Nusrat Jahan',
     bnName: 'নুসরাত জাহান',
     relation: 'Wife',
-    birthYear: 1999,
+    birthday: '1999-12-12',
     occupation: 'UX Designer',
     location: 'Mirpur-10, Dhaka',
     bloodGroup: 'B+',
@@ -89,7 +146,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Abdur Rahman',
     bnName: 'আবদুর রহমান',
     relation: 'Father',
-    birthYear: 1964,
+    birthday: '1964-03-20',
     occupation: 'Retd. Govt Officer',
     location: 'Dhanmondi, Dhaka',
     bloodGroup: 'A+',
@@ -104,7 +161,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Salma Begum',
     bnName: 'সালমা বেগম',
     relation: 'Mother',
-    birthYear: 1970,
+    birthday: '1970-08-08',
     occupation: 'Homemaker',
     location: 'Dhanmondi, Dhaka',
     bloodGroup: 'O+',
@@ -119,7 +176,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Rayan Hasan',
     bnName: 'রায়ান হাসান',
     relation: 'Brother',
-    birthYear: 2002,
+    birthday: '2002-01-19',
     occupation: 'Civil Engineer',
     location: 'Uttara, Dhaka',
     bloodGroup: 'O+',
@@ -134,7 +191,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
     name: 'Ayaan Hasan',
     bnName: 'আয়ান হাসান',
     relation: 'Son',
-    birthYear: 2023,
+    birthday: '2023-11-18',
     occupation: 'Toddler',
     location: 'Mirpur-10, Dhaka',
     bloodGroup: 'O+',

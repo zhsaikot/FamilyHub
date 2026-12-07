@@ -11,6 +11,7 @@ export interface FamilyMember {
   location: string;
   bloodGroup: string;
   phone: string;
+  email?: string;
   photoUrl?: string;
   allergies?: string;
   doctor?: string;
@@ -41,6 +42,7 @@ export interface Transaction {
 
 export interface ChecklistItem {
   id: number;
+  dbId?: string;
   title: string;
   category: 'Household' | "Wife's List" | 'My List' | 'Medicine';
   price: number;

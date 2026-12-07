@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Session } from '@supabase/supabase-js';
 import {
   Home,
   Users,
@@ -9,6 +10,7 @@ import {
   CheckSquare,
   Search,
   Lock,
+  LogOut,
   Sun,
   Moon,
   Plus,
@@ -17,12 +19,15 @@ import {
   ArrowDownRight,
   Cake,
   Stethoscope,
-  X,
   Pencil,
   UserPlus,
   CalendarDays,
   Settings2,
+  Loader2,
 } from 'lucide-react';
+import { supabase } from './lib/supabase';
+import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault } from './lib/supabaseSync';
+import { AuthScreen } from './components/AuthScreen';
 import {
   FAMILY_MEMBERS,
   INITIAL_HOUSEHOLD,
@@ -85,6 +90,11 @@ function useStoredState<T>(key: string, initial: T): [T, React.Dispatch<React.Se
 }
 
 export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [householdId, setHouseholdId] = useState<string | null>(null);
+  const [dataLoading, setDataLoading] = useState(false);
+
   const [locked, setLocked] = useState<boolean>(() => {
     try {
       return localStorage.getItem('fh_unlocked_v1') !== 'true';
@@ -147,6 +157,69 @@ export default function App() {
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
   const [editingChecklistItem, setEditingChecklistItem] = useState<ChecklistItem | null>(null);
 
+  const loadCloudData = useCallback(async (hid: string) => {
+    const bundle = await fetchHouseholdBundle(hid);
+    setHousehold(bundle.household);
+    if (bundle.members.length > 0) setMembers(bundle.members);
+    if (bundle.categories.length > 0) setCategories(bundle.categories);
+    setTransactions(bundle.transactions);
+    setChecklists(bundle.checklists);
+    setMemories(bundle.memories);
+    setMedicines(bundle.medicines);
+    setCheckups(bundle.checkups);
+    setReports(bundle.reports);
+  }, []);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthLoading(false);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user) {
+      setHouseholdId(null);
+      return;
+    }
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    (async () => {
+      setDataLoading(true);
+      try {
+        const hid = await ensureHouseholdAndSeed(session.user);
+        if (cancelled) return;
+        setHouseholdId(hid);
+        await loadCloudData(hid);
+
+        channel = supabase
+          .channel(`fh-realtime-${hid}`)
+          .on('postgres_changes', { event: '*', schema: 'public', filter: `household_id=eq.${hid}` }, () => {
+            loadCloudData(hid);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${hid}` }, () => {
+            loadCloudData(hid);
+          })
+          .subscribe();
+      } catch (err) {
+        console.error('Supabase sync error:', err);
+      } finally {
+        if (!cancelled) setDataLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [session?.user?.id, loadCloudData]);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
@@ -187,42 +260,110 @@ export default function App() {
   const remainingItems = checklists.filter((c) => !c.done);
   const remainingCost = remainingItems.reduce((s, c) => s + c.price, 0);
 
-  const toggleCheck = (id: number) => {
+  const toggleCheck = async (id: number) => {
+    const target = checklists.find((c) => c.id === id);
+    if (!target) return;
     setChecklists((prev) => prev.map((c) => (c.id === id ? { ...c, done: !c.done } : c)));
+    if (householdId && target.dbId) {
+      await supabase.from('checklists').update({ done: !target.done }).eq('id', target.dbId);
+    }
   };
 
-  const handleSaveMember = (saved: FamilyMember) => {
-    setMembers((prev) => {
-      const exists = prev.some((m) => m.id === saved.id);
-      return exists ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved];
-    });
+  const handleSaveMember = async (saved: FamilyMember) => {
     setMemberModalOpen(false);
     setEditingMember(null);
+    let finalPhotoDisplay = saved.photoUrl;
+    let dbPhoto = saved.photoUrl;
+    if (householdId && saved.photoUrl?.startsWith('data:')) {
+      const uploaded = await uploadDataUrlToVault(householdId, 'avatars', saved.photoUrl, saved.name);
+      dbPhoto = uploaded.rawPath;
+      finalPhotoDisplay = uploaded.displayUrl;
+    }
+    const nextMember = { ...saved, photoUrl: finalPhotoDisplay };
+    const isUpdate = members.some((m) => m.id === saved.id);
+    setMembers((prev) => (isUpdate ? prev.map((m) => (m.id === saved.id ? nextMember : m)) : [...prev, nextMember]));
+
+    if (householdId) {
+      const payload = {
+        household_id: householdId,
+        avatar_key: saved.key,
+        name: saved.name,
+        relation: saved.relation,
+        birthday: saved.birthday,
+        occupation: saved.occupation,
+        location: saved.location,
+        blood_group: saved.bloodGroup,
+        phone: saved.phone,
+        email: saved.email || null,
+        photo_url: dbPhoto || null,
+        allergies: saved.allergies || 'None',
+        doctor: saved.doctor || '',
+        ring_color: saved.ringColor,
+      };
+      if (isUpdate && saved.id.includes('-')) {
+        await supabase.from('family_members').update(payload).eq('id', saved.id);
+      } else {
+        const { data } = await supabase.from('family_members').insert(payload).select('id').single();
+        if (data?.id) {
+          setMembers((prev) => prev.map((m) => (m.id === saved.id ? { ...m, id: data.id } : m)));
+        }
+      }
+    }
   };
 
-  const handleDeleteMember = (id: string) => {
+  const handleDeleteMember = async (id: string) => {
     setMembers((prev) => prev.filter((m) => m.id !== id));
     setMemberModalOpen(false);
     setEditingMember(null);
+    if (householdId && id.includes('-')) {
+      await supabase.from('family_members').delete().eq('id', id);
+    }
   };
 
-  const handleAddChecklist = (e: React.FormEvent) => {
+  const handleAddChecklist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickAdd.trim()) return;
-    setChecklists((prev) => [
-      { id: Date.now(), title: quickAdd.trim(), category: 'Household', price: 500, done: false },
-      ...prev,
-    ]);
+    const title = quickAdd.trim();
+    const tempId = Date.now();
+    setChecklists((prev) => [{ id: tempId, title, category: 'Household', price: 500, done: false }, ...prev]);
     setQuickAdd('');
+    if (householdId) {
+      const { data } = await supabase
+        .from('checklists')
+        .insert({ household_id: householdId, title, category: 'Household', price: 500, done: false })
+        .select('id')
+        .single();
+      if (data?.id) {
+        setChecklists((prev) => prev.map((c) => (c.id === tempId ? { ...c, dbId: data.id } : c)));
+      }
+    }
   };
 
-  const handleSaveTx = (saved: Transaction) => {
-    setTransactions((prev) => {
-      const exists = prev.some((t) => t.id === saved.id);
-      return exists ? prev.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...prev];
-    });
+  const handleSaveTx = async (saved: Transaction) => {
+    const isUpdate = transactions.some((t) => t.id === saved.id);
+    setTransactions((prev) => (isUpdate ? prev.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...prev]));
     setShowAddTx(false);
     setEditingTx(null);
+    if (householdId) {
+      const payload = {
+        household_id: householdId,
+        title: saved.title,
+        method: saved.method,
+        tx_date: saved.date,
+        amount: saved.amount,
+        type: saved.type,
+        category: saved.category,
+        member_ids: saved.memberIds.filter((id) => id.includes('-')),
+      };
+      if (isUpdate && saved.id.includes('-')) {
+        await supabase.from('transactions').update(payload).eq('id', saved.id);
+      } else {
+        const { data } = await supabase.from('transactions').insert(payload).select('id').single();
+        if (data?.id) {
+          setTransactions((prev) => prev.map((t) => (t.id === saved.id ? { ...t, id: data.id } : t)));
+        }
+      }
+    }
   };
 
   const handleQuickMemory = () => {
@@ -242,9 +383,25 @@ export default function App() {
     ]);
   };
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8F7] dark:bg-[#05070E]">
+        <Loader2 className="w-8 h-8 animate-spin text-[#0F5132] dark:text-emerald-400" />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AuthScreen />;
+  }
+
   if (locked) {
     return <PinLockScreen lang={lang} onUnlock={unlockApp} />;
   }
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+  };
 
   const dockItems: Array<{ id: NavTab; label: string; icon: React.ElementType }> = [
     { id: 'home', label: 'Home', icon: Home },
@@ -395,7 +552,7 @@ export default function App() {
               </div>
             </div>
           </button>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               onClick={lockApp}
               className="py-1.5 rounded-lg bg-white/15 hover:bg-white/20 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
@@ -408,6 +565,13 @@ export default function App() {
             >
               {darkMode ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
               {darkMode ? 'Dark' : 'Light'}
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="py-1.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="w-3 h-3" /> Out
             </button>
           </div>
         </div>
@@ -504,6 +668,11 @@ export default function App() {
 
         {/* Page Body */}
         <main className="flex-1 -mt-4 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-7 lg:pt-2 max-w-6xl w-full mx-auto">
+          {dataLoading && (
+            <div className="mb-3 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing with Supabase...
+            </div>
+          )}
           <AnimatePresence mode="wait">
             {activeTab === 'home' && (
               <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
@@ -892,12 +1061,43 @@ export default function App() {
                 <MemoriesView
                   memories={memories}
                   members={members}
-                  onSaveMemory={(item) =>
-                    setMemories((prev) =>
-                      prev.some((m) => m.id === item.id) ? prev.map((m) => (m.id === item.id ? item : m)) : [item, ...prev]
-                    )
-                  }
-                  onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+                  onSaveMemory={async (item) => {
+                    let displayUrl = item.imageUrl;
+                    let dbUrl = item.imageUrl;
+                    if (householdId && item.imageUrl?.startsWith('data:')) {
+                      const up = await uploadDataUrlToVault(householdId, 'memories', item.imageUrl, item.title);
+                      dbUrl = up.rawPath;
+                      displayUrl = up.displayUrl;
+                    }
+                    const nextMem = { ...item, imageUrl: displayUrl };
+                    const isUpdate = memories.some((m) => m.id === item.id);
+                    setMemories((prev) => (isUpdate ? prev.map((m) => (m.id === item.id ? nextMem : m)) : [nextMem, ...prev]));
+                    if (householdId) {
+                      const payload = {
+                        household_id: householdId,
+                        title: item.title,
+                        location: item.location,
+                        memory_date: item.date,
+                        photos_count: item.photosCount,
+                        tag: item.tag,
+                        featured: !!item.featured,
+                        accent: item.accent,
+                        member_key: item.memberKey,
+                        image_url: dbUrl || null,
+                        member_ids: (item.memberIds || []).filter((id) => id.includes('-')),
+                      };
+                      if (isUpdate && item.id.includes('-')) {
+                        await supabase.from('memories').update(payload).eq('id', item.id);
+                      } else {
+                        const { data } = await supabase.from('memories').insert(payload).select('id').single();
+                        if (data?.id) setMemories((prev) => prev.map((m) => (m.id === item.id ? { ...m, id: data.id } : m)));
+                      }
+                    }
+                  }}
+                  onDeleteMemory={async (id) => {
+                    setMemories((prev) => prev.filter((m) => m.id !== id));
+                    if (householdId && id.includes('-')) await supabase.from('memories').delete().eq('id', id);
+                  }}
                 />
               </motion.div>
             )}
@@ -996,24 +1196,70 @@ export default function App() {
                   medicines={medicines}
                   checkups={checkups}
                   reports={reports}
-                  onSaveMed={(item) =>
-                    setMedicines((prev) =>
-                      prev.some((m) => m.id === item.id) ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item]
-                    )
-                  }
-                  onDeleteMed={(id) => setMedicines((prev) => prev.filter((m) => m.id !== id))}
-                  onSaveCheckup={(item) =>
-                    setCheckups((prev) =>
-                      prev.some((c) => c.id === item.id) ? prev.map((c) => (c.id === item.id ? item : c)) : [...prev, item]
-                    )
-                  }
-                  onDeleteCheckup={(id) => setCheckups((prev) => prev.filter((c) => c.id !== id))}
-                  onSaveReport={(item) =>
-                    setReports((prev) =>
-                      prev.some((r) => r.id === item.id) ? prev.map((r) => (r.id === item.id ? item : r)) : [item, ...prev]
-                    )
-                  }
-                  onDeleteReport={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
+                  onSaveMed={async (item) => {
+                    const isUpdate = medicines.some((m) => m.id === item.id);
+                    setMedicines((prev) => (isUpdate ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item]));
+                    if (householdId && item.memberId.includes('-')) {
+                      const payload = { household_id: householdId, member_id: item.memberId, name: item.name, note: item.note, slots: item.slots || [] };
+                      if (isUpdate && item.id.includes('-')) await supabase.from('medicines').update(payload).eq('id', item.id);
+                      else {
+                        const { data } = await supabase.from('medicines').insert(payload).select('id').single();
+                        if (data?.id) setMedicines((prev) => prev.map((m) => (m.id === item.id ? { ...m, id: data.id } : m)));
+                      }
+                    }
+                  }}
+                  onDeleteMed={async (id) => {
+                    setMedicines((prev) => prev.filter((m) => m.id !== id));
+                    if (householdId && id.includes('-')) await supabase.from('medicines').delete().eq('id', id);
+                  }}
+                  onSaveCheckup={async (item) => {
+                    const isUpdate = checkups.some((c) => c.id === item.id);
+                    setCheckups((prev) => (isUpdate ? prev.map((c) => (c.id === item.id ? item : c)) : [...prev, item]));
+                    if (householdId && item.memberId.includes('-')) {
+                      const payload = { household_id: householdId, member_id: item.memberId, title: item.title, hospital: item.hospital, doctor: item.doctor, date_time: item.dateTime };
+                      if (isUpdate && item.id.includes('-')) await supabase.from('checkups').update(payload).eq('id', item.id);
+                      else {
+                        const { data } = await supabase.from('checkups').insert(payload).select('id').single();
+                        if (data?.id) setCheckups((prev) => prev.map((c) => (c.id === item.id ? { ...c, id: data.id } : c)));
+                      }
+                    }
+                  }}
+                  onDeleteCheckup={async (id) => {
+                    setCheckups((prev) => prev.filter((c) => c.id !== id));
+                    if (householdId && id.includes('-')) await supabase.from('checkups').delete().eq('id', id);
+                  }}
+                  onSaveReport={async (item) => {
+                    let displayUrl = item.fileDataUrl;
+                    let dbUrl = item.fileDataUrl;
+                    if (householdId && item.fileDataUrl?.startsWith('data:')) {
+                      const up = await uploadDataUrlToVault(householdId, 'reports', item.fileDataUrl, item.fileName || item.title);
+                      dbUrl = up.rawPath;
+                      displayUrl = up.displayUrl;
+                    }
+                    const nextRep = { ...item, fileDataUrl: displayUrl };
+                    const isUpdate = reports.some((r) => r.id === item.id);
+                    setReports((prev) => (isUpdate ? prev.map((r) => (r.id === item.id ? nextRep : r)) : [nextRep, ...prev]));
+                    if (householdId && item.memberId.includes('-')) {
+                      const payload = {
+                        household_id: householdId,
+                        member_id: item.memberId,
+                        title: item.title,
+                        file_type: item.fileType,
+                        report_date: item.date,
+                        file_name: item.fileName || item.title,
+                        file_data_url: dbUrl || null,
+                      };
+                      if (isUpdate && item.id.includes('-')) await supabase.from('medical_reports').update(payload).eq('id', item.id);
+                      else {
+                        const { data } = await supabase.from('medical_reports').insert(payload).select('id').single();
+                        if (data?.id) setReports((prev) => prev.map((r) => (r.id === item.id ? { ...r, id: data.id } : r)));
+                      }
+                    }
+                  }}
+                  onDeleteReport={async (id) => {
+                    setReports((prev) => prev.filter((r) => r.id !== id));
+                    if (householdId && id.includes('-')) await supabase.from('medical_reports').delete().eq('id', id);
+                  }}
                 />
               </motion.div>
             )}
@@ -1113,7 +1359,15 @@ export default function App() {
           <CategoryModal
             categories={categories}
             onClose={() => setCategoryModalOpen(false)}
-            onSaveCategories={setCategories}
+            onSaveCategories={async (updated) => {
+              setCategories(updated);
+              if (householdId) {
+                await supabase.from('finance_categories').delete().eq('household_id', householdId);
+                await supabase.from('finance_categories').insert(
+                  updated.map((c) => ({ household_id: householdId, name: c.name, color: c.color }))
+                );
+              }
+            }}
           />
         )}
 
@@ -1151,9 +1405,12 @@ export default function App() {
           <HouseholdModal
             household={household}
             onClose={() => setHouseholdModalOpen(false)}
-            onSave={(info) => {
+            onSave={async (info) => {
               setHousehold(info);
               setHouseholdModalOpen(false);
+              if (householdId) {
+                await supabase.from('households').update({ name: info.name, location: info.location }).eq('id', householdId);
+              }
             }}
           />
         )}
@@ -1162,13 +1419,23 @@ export default function App() {
           <ChecklistModal
             item={editingChecklistItem}
             onClose={() => setEditingChecklistItem(null)}
-            onSave={(updated) => {
+            onSave={async (updated) => {
               setChecklists((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
               setEditingChecklistItem(null);
+              if (householdId && updated.dbId) {
+                await supabase
+                  .from('checklists')
+                  .update({ title: updated.title, category: updated.category, price: updated.price })
+                  .eq('id', updated.dbId);
+              }
             }}
-            onDelete={(id) => {
+            onDelete={async (id) => {
+              const target = checklists.find((c) => c.id === id);
               setChecklists((prev) => prev.filter((c) => c.id !== id));
               setEditingChecklistItem(null);
+              if (householdId && target?.dbId) {
+                await supabase.from('checklists').delete().eq('id', target.dbId);
+              }
             }}
           />
         )}

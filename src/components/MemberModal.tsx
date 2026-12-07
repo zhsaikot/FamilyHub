@@ -47,6 +47,7 @@ export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSav
   const [occupation, setOccupation] = useState(member?.occupation || '');
   const [location, setLocation] = useState(member?.location || 'Mirpur-10, Dhaka');
   const [phone, setPhone] = useState(member?.phone || '+880 17');
+  const [email, setEmail] = useState(member?.email || '');
   const [allergies, setAllergies] = useState(member?.allergies || 'None');
   const [doctor, setDoctor] = useState(member?.doctor || '');
   const [avatarKey, setAvatarKey] = useState<AvatarKey>(member?.key || 'rayan');
@@ -78,6 +79,7 @@ export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSav
       occupation: occupation.trim() || 'Family Member',
       location: location.trim() || 'Dhaka',
       phone: phone.trim(),
+      email: email.trim() || undefined,
       photoUrl,
       allergies: allergies.trim() || 'None',
       doctor: doctor.trim(),
@@ -243,6 +245,17 @@ export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSav
               className="mt-1 w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="text-[11px] font-semibold text-slate-500">Login Email (grants household access)</label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="member@gmail.com (optional)"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none"
+          />
         </div>
 
         <div className="flex gap-2.5 pt-2">

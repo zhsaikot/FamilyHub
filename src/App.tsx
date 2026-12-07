@@ -25,6 +25,9 @@ import {
   Settings2,
   Loader2,
   Trash2,
+  PiggyBank,
+  Landmark,
+  X,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault } from './lib/supabaseSync';
@@ -39,12 +42,14 @@ import {
   INITIAL_MEDICINES,
   INITIAL_CHECKUPS,
   INITIAL_REPORTS,
+  INITIAL_SAVINGS_LOANS,
   FamilyMember,
   HouseholdInfo,
   FinanceCategory,
   MedicineItem,
   CheckupItem,
   MedicalReportItem,
+  SavingsLoanItem,
   formatBDT,
   calculateAge,
   getNextBirthday,
@@ -67,6 +72,7 @@ import { ChecklistModal } from './components/ChecklistModal';
 import { TransactionModal } from './components/TransactionModal';
 import { CategoryModal } from './components/CategoryModal';
 import { MemberProfileModal } from './components/MemberProfileModal';
+import { SavingsLoanModal } from './components/SavingsLoanModal';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
 type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
@@ -142,6 +148,13 @@ export default function App() {
   const [medicines, setMedicines] = useStoredState<MedicineItem[]>('fh_meds_v2', INITIAL_MEDICINES);
   const [checkups, setCheckups] = useStoredState<CheckupItem[]>('fh_checkups_v1', INITIAL_CHECKUPS);
   const [reports, setReports] = useStoredState<MedicalReportItem[]>('fh_reports_v1', INITIAL_REPORTS);
+  const [savingsLoans, setSavingsLoans] = useStoredState<SavingsLoanItem[]>('fh_savings_loans_v1', INITIAL_SAVINGS_LOANS);
+
+  const [financeSubTab, setFinanceSubTab] = useState<'transactions' | 'savings'>('transactions');
+  const [balanceModalOpen, setBalanceModalOpen] = useState(false);
+  const [balanceInput, setBalanceInput] = useState('');
+  const [slModalOpen, setSlModalOpen] = useState(false);
+  const [editingSl, setEditingSl] = useState<SavingsLoanItem | null>(null);
 
   const [financeMemberFilter, setFinanceMemberFilter] = useState<string>('All');
   const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
@@ -170,6 +183,7 @@ export default function App() {
     setMedicines(bundle.medicines);
     setCheckups(bundle.checkups);
     setReports(bundle.reports);
+    setSavingsLoans(bundle.savingsLoans);
   }, []);
 
   useEffect(() => {
@@ -211,6 +225,7 @@ export default function App() {
           'medicines',
           'checkups',
           'medical_reports',
+          'savings_loans',
         ];
         tables.forEach((table) => {
           ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${hid}` }, () => {
@@ -244,7 +259,13 @@ export default function App() {
 
   const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  const netBalance = 207950 + totalIncome - totalExpense;
+  const openingBalance = household.openingBalance ?? 207950;
+  const netBalance = openingBalance + totalIncome - totalExpense;
+
+  const totalSavings = savingsLoans.filter((s) => s.kind === 'savings').reduce((a, s) => a + s.currentAmount, 0);
+  const totalLoansRemaining = savingsLoans
+    .filter((s) => s.kind === 'loan')
+    .reduce((a, s) => a + Math.max(0, s.targetAmount - s.currentAmount), 0);
 
   const nextBday = getNextBirthday(members);
   const nextCheckup = checkups[0];
@@ -713,9 +734,22 @@ export default function App() {
                         <span className="text-xs font-semibold text-emerald-50">
                           {lang === 'en' ? 'Net Family Balance' : 'পরিবারের মোট ব্যালেন্স'}
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
-                          +12.4% vs Nov
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
+                            +12.4% vs Nov
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBalanceInput(String(netBalance));
+                              setBalanceModalOpen(true);
+                            }}
+                            className="p-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white cursor-pointer"
+                            title="Edit Main Balance"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <div className="font-display tabular-nums text-3xl lg:text-4xl font-extrabold mt-1.5 mb-4">
                         {formatBDT(netBalance)}
@@ -940,24 +974,166 @@ export default function App() {
 
             {activeTab === 'finance' && (
               <motion.div key="finance" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => setCategoryModalOpen(true)}
-                    className="px-3.5 py-2 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Settings2 className="w-3.5 h-3.5 text-[#0F5132] dark:text-emerald-400" />
-                    Manage Categories
-                  </button>
-                  <button
-                    onClick={() => {
-                      setEditingTx(null);
-                      setShowAddTx(true);
-                    }}
-                    className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Income / Expense
-                  </button>
+                {/* Main Balance + Sub-Tab Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="grid grid-cols-2 p-1 rounded-2xl bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10">
+                    <button
+                      onClick={() => setFinanceSubTab('transactions')}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                        financeSubTab === 'transactions' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                      }`}
+                    >
+                      Transactions
+                    </button>
+                    <button
+                      onClick={() => setFinanceSubTab('savings')}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                        financeSubTab === 'savings' ? 'bg-[#0F5132] dark:bg-emerald-500 text-white' : 'text-slate-500'
+                      }`}
+                    >
+                      Savings & Loans
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setBalanceInput(String(netBalance));
+                        setBalanceModalOpen(true);
+                      }}
+                      className="px-3 py-2 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3 text-[#0F5132] dark:text-emerald-400" />
+                      Balance: {formatBDT(netBalance)}
+                    </button>
+                    {financeSubTab === 'transactions' ? (
+                      <>
+                        <button
+                          onClick={() => setCategoryModalOpen(true)}
+                          className="p-2 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 cursor-pointer"
+                          title="Manage Categories"
+                        >
+                          <Settings2 className="w-4 h-4 text-[#0F5132] dark:text-emerald-400" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingTx(null);
+                            setShowAddTx(true);
+                          }}
+                          className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setEditingSl(null);
+                          setSlModalOpen(true);
+                        }}
+                        className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Savings / Loan
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {financeSubTab === 'savings' ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-[20px] bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 p-4">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F5132] dark:text-emerald-400">
+                          <PiggyBank className="w-4 h-4" /> Total Savings
+                        </div>
+                        <div className="font-display tabular-nums text-xl font-bold text-[#0F5132] dark:text-emerald-300 mt-1">
+                          {formatBDT(totalSavings)}
+                        </div>
+                      </div>
+                      <div className="rounded-[20px] bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 p-4">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B45309] dark:text-amber-400">
+                          <Landmark className="w-4 h-4" /> Loans Remaining
+                        </div>
+                        <div className="font-display tabular-nums text-xl font-bold text-[#B45309] dark:text-amber-300 mt-1">
+                          {formatBDT(totalLoansRemaining)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {savingsLoans.map((item) => {
+                        const pct = item.targetAmount > 0 ? Math.min(100, Math.round((item.currentAmount / item.targetAmount) * 100)) : 0;
+                        const isSav = item.kind === 'savings';
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 space-y-2.5 emerald-card-shadow"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                      isSav
+                                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400'
+                                        : 'bg-amber-50 dark:bg-amber-500/15 text-[#B45309] dark:text-amber-400'
+                                    }`}
+                                  >
+                                    {item.kind}
+                                  </span>
+                                  <h4 className="font-display text-sm font-bold">{item.title}</h4>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                  {item.institution} · Target: {item.dueDate}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => {
+                                    setEditingSl(item);
+                                    setSlModalOpen(true);
+                                  }}
+                                  className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    setSavingsLoans((prev) => prev.filter((s) => s.id !== item.id));
+                                    if (householdId && item.id.includes('-')) {
+                                      await supabase.from('savings_loans').delete().eq('id', item.id);
+                                    }
+                                  }}
+                                  className="w-7 h-7 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center text-rose-500 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="flex justify-between text-xs mb-1 tabular-nums">
+                                <span className="font-semibold">
+                                  {isSav ? 'Saved' : 'Paid'}: {formatBDT(item.currentAmount)}
+                                </span>
+                                <span className="text-slate-500">
+                                  {pct}% of {formatBDT(item.targetAmount)}
+                                </span>
+                              </div>
+                              <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${isSav ? 'bg-[#2ECC71]' : 'bg-[#F59E0B]'}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <>
 
                 <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-5 flex items-center gap-6 emerald-card-shadow">
                   <svg width="110" height="110" viewBox="0 0 120 120" className="shrink-0">
@@ -1107,6 +1283,8 @@ export default function App() {
                     );
                   })}
                 </div>
+                  </>
+                )}
               </motion.div>
             )}
 
@@ -1317,7 +1495,82 @@ export default function App() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
+            {balanceModalOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const desiredNet = Number(balanceInput);
+                if (Number.isNaN(desiredNet)) return;
+                const newOpening = desiredNet - totalIncome + totalExpense;
+                setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
+                setBalanceModalOpen(false);
+                if (householdId) {
+                  await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
+                }
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h3 className="font-display text-base font-bold">Edit Main Balance (৳ BDT)</h3>
+                <button type="button" onClick={() => setBalanceModalOpen(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Enter your current actual family balance. Future income & expenses will add/subtract from this.
+              </p>
+              <input
+                required
+                type="number"
+                value={balanceInput}
+                onChange={(e) => setBalanceInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-base font-bold outline-none"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer">
+                Update Main Balance
+              </button>
+            </form>
+          </motion.div>
+        )}
+
+        {slModalOpen && (
+          <SavingsLoanModal
+            item={editingSl}
+            onClose={() => {
+              setSlModalOpen(false);
+              setEditingSl(null);
+            }}
+            onSave={async (saved) => {
+              const isUpdate = savingsLoans.some((s) => s.id === saved.id);
+              setSavingsLoans((prev) => (isUpdate ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved]));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId) {
+                const payload = {
+                  household_id: householdId,
+                  kind: saved.kind,
+                  title: saved.title,
+                  institution: saved.institution,
+                  target_amount: saved.targetAmount,
+                  current_amount: saved.currentAmount,
+                  due_date: saved.dueDate,
+                };
+                if (isUpdate && saved.id.includes('-')) {
+                  await supabase.from('savings_loans').update(payload).eq('id', saved.id);
+                } else {
+                  const { data } = await supabase.from('savings_loans').insert(payload).select('id').single();
+                  if (data?.id) setSavingsLoans((prev) => prev.map((s) => (s.id === saved.id ? { ...s, id: data.id } : s)));
+                }
+              }
+            }}
+            onDelete={async (id) => {
+              setSavingsLoans((prev) => prev.filter((s) => s.id !== id));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId && id.includes('-')) await supabase.from('savings_loans').delete().eq('id', id);
+            }}
+          />
+        )}
+      </AnimatePresence>
         </main>
       </div>
 
@@ -1354,7 +1607,82 @@ export default function App() {
               </button>
             </motion.div>
           )}
-        </AnimatePresence>
+          {balanceModalOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const desiredNet = Number(balanceInput);
+                if (Number.isNaN(desiredNet)) return;
+                const newOpening = desiredNet - totalIncome + totalExpense;
+                setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
+                setBalanceModalOpen(false);
+                if (householdId) {
+                  await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
+                }
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h3 className="font-display text-base font-bold">Edit Main Balance (৳ BDT)</h3>
+                <button type="button" onClick={() => setBalanceModalOpen(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Enter your current actual family balance. Future income & expenses will add/subtract from this.
+              </p>
+              <input
+                required
+                type="number"
+                value={balanceInput}
+                onChange={(e) => setBalanceInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-base font-bold outline-none"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer">
+                Update Main Balance
+              </button>
+            </form>
+          </motion.div>
+        )}
+
+        {slModalOpen && (
+          <SavingsLoanModal
+            item={editingSl}
+            onClose={() => {
+              setSlModalOpen(false);
+              setEditingSl(null);
+            }}
+            onSave={async (saved) => {
+              const isUpdate = savingsLoans.some((s) => s.id === saved.id);
+              setSavingsLoans((prev) => (isUpdate ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved]));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId) {
+                const payload = {
+                  household_id: householdId,
+                  kind: saved.kind,
+                  title: saved.title,
+                  institution: saved.institution,
+                  target_amount: saved.targetAmount,
+                  current_amount: saved.currentAmount,
+                  due_date: saved.dueDate,
+                };
+                if (isUpdate && saved.id.includes('-')) {
+                  await supabase.from('savings_loans').update(payload).eq('id', saved.id);
+                } else {
+                  const { data } = await supabase.from('savings_loans').insert(payload).select('id').single();
+                  if (data?.id) setSavingsLoans((prev) => prev.map((s) => (s.id === saved.id ? { ...s, id: data.id } : s)));
+                }
+              }
+            }}
+            onDelete={async (id) => {
+              setSavingsLoans((prev) => prev.filter((s) => s.id !== id));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId && id.includes('-')) await supabase.from('savings_loans').delete().eq('id', id);
+            }}
+          />
+        )}
+      </AnimatePresence>
         <motion.button
           whileTap={FAMILYHUB_MOTION.pressTap}
           animate={{ rotate: fabOpen ? 45 : 0 }}
@@ -1491,6 +1819,81 @@ export default function App() {
               if (householdId && target?.dbId) {
                 await supabase.from('checklists').delete().eq('id', target.dbId);
               }
+            }}
+          />
+        )}
+        {balanceModalOpen && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const desiredNet = Number(balanceInput);
+                if (Number.isNaN(desiredNet)) return;
+                const newOpening = desiredNet - totalIncome + totalExpense;
+                setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
+                setBalanceModalOpen(false);
+                if (householdId) {
+                  await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
+                }
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h3 className="font-display text-base font-bold">Edit Main Balance (৳ BDT)</h3>
+                <button type="button" onClick={() => setBalanceModalOpen(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Enter your current actual family balance. Future income & expenses will add/subtract from this.
+              </p>
+              <input
+                required
+                type="number"
+                value={balanceInput}
+                onChange={(e) => setBalanceInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-base font-bold outline-none"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer">
+                Update Main Balance
+              </button>
+            </form>
+          </motion.div>
+        )}
+
+        {slModalOpen && (
+          <SavingsLoanModal
+            item={editingSl}
+            onClose={() => {
+              setSlModalOpen(false);
+              setEditingSl(null);
+            }}
+            onSave={async (saved) => {
+              const isUpdate = savingsLoans.some((s) => s.id === saved.id);
+              setSavingsLoans((prev) => (isUpdate ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved]));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId) {
+                const payload = {
+                  household_id: householdId,
+                  kind: saved.kind,
+                  title: saved.title,
+                  institution: saved.institution,
+                  target_amount: saved.targetAmount,
+                  current_amount: saved.currentAmount,
+                  due_date: saved.dueDate,
+                };
+                if (isUpdate && saved.id.includes('-')) {
+                  await supabase.from('savings_loans').update(payload).eq('id', saved.id);
+                } else {
+                  const { data } = await supabase.from('savings_loans').insert(payload).select('id').single();
+                  if (data?.id) setSavingsLoans((prev) => prev.map((s) => (s.id === saved.id ? { ...s, id: data.id } : s)));
+                }
+              }
+            }}
+            onDelete={async (id) => {
+              setSavingsLoans((prev) => prev.filter((s) => s.id !== id));
+              setSlModalOpen(false);
+              setEditingSl(null);
+              if (householdId && id.includes('-')) await supabase.from('savings_loans').delete().eq('id', id);
             }}
           />
         )}

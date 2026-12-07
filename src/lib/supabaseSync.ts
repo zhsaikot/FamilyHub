@@ -10,6 +10,7 @@ import {
   INITIAL_MEDICINES,
   INITIAL_CHECKUPS,
   INITIAL_REPORTS,
+  INITIAL_SAVINGS_LOANS,
   FamilyMember,
   HouseholdInfo,
   FinanceCategory,
@@ -19,6 +20,7 @@ import {
   MedicineItem,
   CheckupItem,
   MedicalReportItem,
+  SavingsLoanItem,
 } from '../data/familyData';
 
 const BUCKET = 'familyhub-vault';
@@ -174,13 +176,24 @@ export async function ensureHouseholdAndSeed(user: User): Promise<string> {
         file_name: r.fileName || r.title,
       }))
     ),
+    supabase.from('savings_loans').insert(
+      INITIAL_SAVINGS_LOANS.map((sl) => ({
+        household_id: hid,
+        kind: sl.kind,
+        title: sl.title,
+        institution: sl.institution,
+        target_amount: sl.targetAmount,
+        current_amount: sl.currentAmount,
+        due_date: sl.dueDate,
+      }))
+    ),
   ]);
 
   return hid;
 }
 
 export async function fetchHouseholdBundle(hid: string) {
-  const [hRes, mRes, cRes, tRes, lRes, memRes, medRes, chkRes, repRes] = await Promise.all([
+  const [hRes, mRes, cRes, tRes, lRes, memRes, medRes, chkRes, repRes, slRes] = await Promise.all([
     supabase.from('households').select('*').eq('id', hid).single(),
     supabase.from('family_members').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
     supabase.from('finance_categories').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
@@ -190,10 +203,11 @@ export async function fetchHouseholdBundle(hid: string) {
     supabase.from('medicines').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
     supabase.from('checkups').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
     supabase.from('medical_reports').select('*').eq('household_id', hid).order('created_at', { ascending: false }),
+    supabase.from('savings_loans').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
   ]);
 
   const household: HouseholdInfo = hRes.data
-    ? { name: hRes.data.name, location: hRes.data.location }
+    ? { name: hRes.data.name, location: hRes.data.location, openingBalance: Number(hRes.data.opening_balance ?? 207950) }
     : INITIAL_HOUSEHOLD;
 
   const members: FamilyMember[] = await Promise.all(
@@ -288,5 +302,15 @@ export async function fetchHouseholdBundle(hid: string) {
     }))
   );
 
-  return { household, members, categories, transactions, checklists, memories, medicines, checkups, reports };
+  const savingsLoans: SavingsLoanItem[] = (slRes.data || []).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    institution: r.institution,
+    targetAmount: Number(r.target_amount),
+    currentAmount: Number(r.current_amount),
+    dueDate: r.due_date,
+  }));
+
+  return { household, members, categories, transactions, checklists, memories, medicines, checkups, reports, savingsLoans };
 }

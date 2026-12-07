@@ -21,6 +21,17 @@ export interface FamilyMember {
 export interface HouseholdInfo {
   name: string;
   location: string;
+  openingBalance?: number;
+}
+
+export interface SavingsLoanItem {
+  id: string;
+  kind: 'savings' | 'loan';
+  title: string;
+  institution: string;
+  targetAmount: number;
+  currentAmount: number;
+  dueDate: string;
 }
 
 export interface FinanceCategory {
@@ -160,7 +171,13 @@ export const getMemberFinanceStats = (memberId: string, transactions: Transactio
 export const INITIAL_HOUSEHOLD: HouseholdInfo = {
   name: 'Rahman Household',
   location: 'Mirpur-10, Dhaka',
+  openingBalance: 207950,
 };
+
+export const INITIAL_SAVINGS_LOANS: SavingsLoanItem[] = [
+  { id: 'sl1', kind: 'savings', title: 'Family Emergency DPS', institution: 'City Bank', targetAmount: 500000, currentAmount: 185000, dueDate: 'Dec 2027' },
+  { id: 'sl2', kind: 'loan', title: 'Home Appliance EMI', institution: 'bKash / Walton', targetAmount: 60000, currentAmount: 25000, dueDate: 'Jun 2027' },
+];
 
 export const INITIAL_CATEGORIES: FinanceCategory[] = [
   { id: 'c1', name: 'Household', color: '#0F5132' },

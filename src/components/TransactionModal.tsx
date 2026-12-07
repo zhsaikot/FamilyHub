@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Settings2, Check } from 'lucide-react';
+import { X, Settings2, Check, Trash2 } from 'lucide-react';
 import { FamilyMember, FinanceCategory, Transaction } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 
@@ -10,6 +10,7 @@ interface TransactionModalProps {
   initialTx?: Transaction | null;
   onClose: () => void;
   onSave: (tx: Transaction) => void;
+  onDelete?: (id: string) => void;
   onOpenCategories: () => void;
 }
 
@@ -21,6 +22,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   initialTx,
   onClose,
   onSave,
+  onDelete,
   onOpenCategories,
 }) => {
   const [type, setType] = useState<'expense' | 'income'>(initialTx?.type || 'expense');
@@ -191,12 +193,23 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
         </div>
 
-        <button
-          type="submit"
-          className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer shadow-sm"
-        >
-          {initialTx ? 'Update Transaction' : 'Save Transaction'}
-        </button>
+        <div className="flex gap-2.5 pt-1">
+          {initialTx && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(initialTx.id)}
+              className="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          )}
+          <button
+            type="submit"
+            className="flex-1 py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer shadow-sm"
+          >
+            {initialTx ? 'Update Transaction' : 'Save Transaction'}
+          </button>
+        </div>
       </motion.form>
     </motion.div>
   );

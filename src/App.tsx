@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Settings2,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault } from './lib/supabaseSync';
@@ -350,6 +351,15 @@ export default function App() {
       if (data?.id) {
         setChecklists((prev) => prev.map((c) => (c.id === tempId ? { ...c, dbId: data.id } : c)));
       }
+    }
+  };
+
+  const handleDeleteTx = async (id: string) => {
+    setTransactions((prev) => prev.filter((t) => t.id !== id));
+    setShowAddTx(false);
+    setEditingTx(null);
+    if (householdId && id.includes('-')) {
+      await supabase.from('transactions').delete().eq('id', id);
     }
   };
 
@@ -1061,12 +1071,37 @@ export default function App() {
                             </div>
                           )}
                         </div>
-                        <div
-                          className={`font-display tabular-nums text-sm font-bold shrink-0 ${
-                            tx.type === 'income' ? 'text-[#2ECC71]' : 'text-[#F59E0B]'
-                          }`}
-                        >
-                          {tx.type === 'income' ? '+' : '-'} {formatBDT(tx.amount)}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div
+                            className={`font-display tabular-nums text-sm font-bold ${
+                              tx.type === 'income' ? 'text-[#2ECC71]' : 'text-[#F59E0B]'
+                            }`}
+                          >
+                            {tx.type === 'income' ? '+' : '-'} {formatBDT(tx.amount)}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingTx(tx);
+                              setShowAddTx(true);
+                            }}
+                            className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-300 cursor-pointer"
+                            title="Edit Transaction"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteTx(tx.id);
+                            }}
+                            className="w-7 h-7 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center text-rose-500 hover:text-rose-600 cursor-pointer"
+                            title="Delete Transaction"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     );
@@ -1370,6 +1405,7 @@ export default function App() {
               setEditingTx(null);
             }}
             onSave={handleSaveTx}
+            onDelete={handleDeleteTx}
             onOpenCategories={() => setCategoryModalOpen(true)}
           />
         )}

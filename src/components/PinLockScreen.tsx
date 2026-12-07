@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ShieldCheck, Delete, ScanFace } from 'lucide-react';
+import { Delete, ScanFace } from 'lucide-react';
+import { FamilyHubLogo } from './FamilyHubLogo';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
 interface PinLockScreenProps {
@@ -45,8 +46,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ lang, onUnlock }) 
       {/* Emerald Header */}
       <div className="bg-[#0F5132] dark:bg-[#0B1324] pt-14 pb-20 px-6 text-center relative overflow-hidden">
         <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-[#2ECC71]/20 blur-2xl pointer-events-none" />
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-[#2ECC71] flex items-center justify-center shadow-lg shadow-emerald-950/30 mb-4">
-          <ShieldCheck className="w-8 h-8 text-white" />
+        <div className="mx-auto mb-4 flex justify-center">
+          <FamilyHubLogo size={64} className="shadow-lg shadow-emerald-950/30 rounded-[18px]" />
         </div>
         <h1 className="font-display text-2xl font-bold text-white tracking-tight">FamilyHub</h1>
         <p className="text-emerald-100/80 text-sm mt-1">

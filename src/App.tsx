@@ -7,7 +7,6 @@ import {
   Images,
   HeartPulse,
   CheckSquare,
-  ShieldCheck,
   Search,
   Lock,
   Sun,
@@ -51,6 +50,7 @@ import {
   MemoryItem,
 } from './data/familyData';
 import { PortraitAvatar } from './components/PortraitAvatar';
+import { FamilyHubLogo } from './components/FamilyHubLogo';
 import { PinLockScreen } from './components/PinLockScreen';
 import { FamilyTreeView } from './components/FamilyTreeView';
 import { MemoriesView } from './components/MemoriesView';
@@ -274,9 +274,7 @@ export default function App() {
 
         {/* Brand */}
         <div className="flex items-center gap-3 px-1 mb-5 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-[#2ECC71] flex items-center justify-center shadow-lg shadow-emerald-950/30">
-            <ShieldCheck className="w-5 h-5 text-white" />
-          </div>
+          <FamilyHubLogo size={40} className="shadow-lg shadow-emerald-950/30 rounded-xl" />
           <div>
             <div className="font-display text-lg font-bold leading-tight">FamilyHub</div>
             <div className="text-[9px] font-bold tracking-widest text-emerald-300 uppercase">Private Vault</div>

@@ -1,6 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#0F5132"/>
-  <rect x="64" y="64" width="384" height="384" rx="96" fill="#2ECC71" fill-opacity="0.18"/>
-  <path d="M256 96l136 54v100c0 82-58 150-136 174-78-24-136-92-136-174V150l136-54z" fill="#2ECC71"/>
-  <path d="M204 258l36 36 72-76" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+<svg width="512" height="512" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="fhLogoGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2ECC71"/>
+      <stop offset="100%" stop-color="#0F5132"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#fhLogoGrad)"/>
+  <path d="M14 31L32 16L50 31" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 29V45C19 46.6569 20.3431 48 22 48H42C43.6569 48 45 46.6569 45 45V29" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="26.5" cy="34.5" r="2.6" fill="#FDE68A"/>
+  <circle cx="37.5" cy="34.5" r="2.6" fill="#FDE68A"/>
+  <circle cx="32" cy="40.5" r="3" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.2"/>
 </svg>

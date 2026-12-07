@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useRef, useLayoutEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ZoomIn, ZoomOut, Maximize2, Phone, HeartPulse, MapPin, X, Pencil } from 'lucide-react';
 import { FamilyMember, Transaction, calculateAge, formatBDT, getMemberFinanceStats } from '../data/familyData';
@@ -37,127 +37,125 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({
 
   const selected = members.find((m) => m.id === selectedId) || null;
 
-  // Categorize generations cleanly
-  const parents = members.filter((m) => /father|mother|parent/i.test(m.relation));
-  const selfNode = members.find((m) => /^self$/i.test(m.relation)) || members[0];
-  const spouses = members.filter((m) => /wife|husband|spouse/i.test(m.relation));
-  const siblings = members.filter((m) => /brother|sister|sibling/i.test(m.relation));
-  const children = members.filter((m) => /son|daughter|child/i.test(m.relation));
-  const others = members.filter(
-    (m) =>
-      m.id !== selfNode?.id &&
-      !parents.some((p) => p.id === m.id) &&
-      !spouses.some((s) => s.id === m.id) &&
-      !siblings.some((sb) => sb.id === m.id) &&
-      !children.some((c) => c.id === m.id)
-  );
-
-  const computeEdges = useCallback(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const getCenter = (id: string) => {
-      const el = nodeRefs.current[id];
-      if (!el) return null;
-      // Use offsetLeft/offsetTop relative to stage so CSS transform scale doesn't skew coordinates
-      let x = 0;
-      let y = 0;
-      let cur: HTMLElement | null = el;
-      while (cur && cur !== stage) {
-        x += cur.offsetLeft;
-        y += cur.offsetTop;
-        cur = cur.offsetParent as HTMLElement | null;
-      }
-      return {
-        cx: x + el.offsetWidth / 2,
-        top: y,
-        bottom: y + el.offsetHeight,
-        left: x,
-        right: x + el.offsetWidth,
-        cy: y + el.offsetHeight / 2,
-      };
-    };
-
-    const nextEdges: EdgePath[] = [];
-
-    // Connect Parents -> Self & Siblings
-    const gen2FromParents = [selfNode, ...siblings].filter(Boolean) as FamilyMember[];
-    if (parents.length > 0 && gen2FromParents.length > 0) {
-      // Marriage link between parents if 2
-      if (parents.length >= 2) {
-        const p1 = getCenter(parents[0].id);
-        const p2 = getCenter(parents[1].id);
-        if (p1 && p2) {
-          nextEdges.push({
-            id: `couple-${parents[0].id}-${parents[1].id}`,
-            d: `M ${p1.right} ${p1.cy} L ${p2.left} ${p2.cy}`,
-            active: selectedId === parents[0].id || selectedId === parents[1].id,
-            dashed: true,
-          });
-        }
-      }
-
-      for (const p of parents) {
-        const pBox = getCenter(p.id);
-        if (!pBox) continue;
-        for (const child of gen2FromParents) {
-          const cBox = getCenter(child.id);
-          if (!cBox) continue;
-          const midY = (pBox.bottom + cBox.top) / 2;
-          nextEdges.push({
-            id: `${p.id}->${child.id}`,
-            d: `M ${pBox.cx} ${pBox.bottom} C ${pBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
-            active: selectedId === p.id || selectedId === child.id,
-          });
-        }
-      }
-    }
-
-    // Connect Self <-> Spouse
-    if (selfNode && spouses.length > 0) {
-      const sBox = getCenter(selfNode.id);
-      for (const sp of spouses) {
-        const spBox = getCenter(sp.id);
-        if (sBox && spBox) {
-          const leftBox = sBox.cx < spBox.cx ? sBox : spBox;
-          const rightBox = sBox.cx < spBox.cx ? spBox : sBox;
-          nextEdges.push({
-            id: `spouse-${selfNode.id}-${sp.id}`,
-            d: `M ${leftBox.right} ${leftBox.cy} L ${rightBox.left} ${rightBox.cy}`,
-            active: selectedId === selfNode.id || selectedId === sp.id,
-            dashed: true,
-          });
-        }
-      }
-    }
-
-    // Connect Self / Spouse -> Children + Others
-    const gen3 = [...children, ...others];
-    if (selfNode && gen3.length > 0) {
-      const sBox = getCenter(selfNode.id);
-      if (sBox) {
-        for (const ch of gen3) {
-          const cBox = getCenter(ch.id);
-          if (!cBox) continue;
-          const midY = (sBox.bottom + cBox.top) / 2;
-          nextEdges.push({
-            id: `${selfNode.id}->${ch.id}`,
-            d: `M ${sBox.cx} ${sBox.bottom} C ${sBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
-            active: selectedId === selfNode.id || selectedId === ch.id,
-          });
-        }
-      }
-    }
-
-    setEdges(nextEdges);
-  }, [members, parents, selfNode, spouses, siblings, children, others, selectedId]);
+  // Categorize generations cleanly (memoized so references stay stable)
+  const { parents, selfNode, spouses, siblings, children, others } = useMemo(() => {
+    const p = members.filter((m) => /father|mother|parent/i.test(m.relation));
+    const s = members.find((m) => /^self$/i.test(m.relation)) || members[0];
+    const sp = members.filter((m) => /wife|husband|spouse/i.test(m.relation));
+    const sb = members.filter((m) => /brother|sister|sibling/i.test(m.relation));
+    const ch = members.filter((m) => /son|daughter|child/i.test(m.relation));
+    const ot = members.filter(
+      (m) =>
+        m.id !== s?.id &&
+        !p.some((x) => x.id === m.id) &&
+        !sp.some((x) => x.id === m.id) &&
+        !sb.some((x) => x.id === m.id) &&
+        !ch.some((x) => x.id === m.id)
+    );
+    return { parents: p, selfNode: s, spouses: sp, siblings: sb, children: ch, others: ot };
+  }, [members]);
 
   useLayoutEffect(() => {
+    const computeEdges = () => {
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const getCenter = (id: string) => {
+        const el = nodeRefs.current[id];
+        if (!el) return null;
+        let x = 0;
+        let y = 0;
+        let cur: HTMLElement | null = el;
+        while (cur && cur !== stage) {
+          x += cur.offsetLeft;
+          y += cur.offsetTop;
+          cur = cur.offsetParent as HTMLElement | null;
+        }
+        return {
+          cx: x + el.offsetWidth / 2,
+          top: y,
+          bottom: y + el.offsetHeight,
+          left: x,
+          right: x + el.offsetWidth,
+          cy: y + el.offsetHeight / 2,
+        };
+      };
+
+      const nextEdges: EdgePath[] = [];
+
+      const gen2FromParents = [selfNode, ...siblings].filter(Boolean) as FamilyMember[];
+      if (parents.length > 0 && gen2FromParents.length > 0) {
+        if (parents.length >= 2) {
+          const p1 = getCenter(parents[0].id);
+          const p2 = getCenter(parents[1].id);
+          if (p1 && p2) {
+            nextEdges.push({
+              id: `couple-${parents[0].id}-${parents[1].id}`,
+              d: `M ${p1.right} ${p1.cy} L ${p2.left} ${p2.cy}`,
+              active: selectedId === parents[0].id || selectedId === parents[1].id,
+              dashed: true,
+            });
+          }
+        }
+
+        for (const p of parents) {
+          const pBox = getCenter(p.id);
+          if (!pBox) continue;
+          for (const child of gen2FromParents) {
+            const cBox = getCenter(child.id);
+            if (!cBox) continue;
+            const midY = (pBox.bottom + cBox.top) / 2;
+            nextEdges.push({
+              id: `${p.id}->${child.id}`,
+              d: `M ${pBox.cx} ${pBox.bottom} C ${pBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
+              active: selectedId === p.id || selectedId === child.id,
+            });
+          }
+        }
+      }
+
+      if (selfNode && spouses.length > 0) {
+        const sBox = getCenter(selfNode.id);
+        for (const sp of spouses) {
+          const spBox = getCenter(sp.id);
+          if (sBox && spBox) {
+            const leftBox = sBox.cx < spBox.cx ? sBox : spBox;
+            const rightBox = sBox.cx < spBox.cx ? spBox : sBox;
+            nextEdges.push({
+              id: `spouse-${selfNode.id}-${sp.id}`,
+              d: `M ${leftBox.right} ${leftBox.cy} L ${rightBox.left} ${rightBox.cy}`,
+              active: selectedId === selfNode.id || selectedId === sp.id,
+              dashed: true,
+            });
+          }
+        }
+      }
+
+      const gen3 = [...children, ...others];
+      if (selfNode && gen3.length > 0) {
+        const sBox = getCenter(selfNode.id);
+        if (sBox) {
+          for (const ch of gen3) {
+            const cBox = getCenter(ch.id);
+            if (!cBox) continue;
+            const midY = (sBox.bottom + cBox.top) / 2;
+            nextEdges.push({
+              id: `${selfNode.id}->${ch.id}`,
+              d: `M ${sBox.cx} ${sBox.bottom} C ${sBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
+              active: selectedId === selfNode.id || selectedId === ch.id,
+            });
+          }
+        }
+      }
+
+      setEdges(nextEdges);
+    };
+
     computeEdges();
     const ro = new ResizeObserver(() => computeEdges());
     if (stageRef.current) ro.observe(stageRef.current);
     return () => ro.disconnect();
-  }, [computeEdges]);
+  }, [parents, selfNode, spouses, siblings, children, others, selectedId]);
 
   const handleZoom = (delta: number) => {
     setScale((s) => Number(Math.min(1.8, Math.max(0.55, s + delta)).toFixed(2)));

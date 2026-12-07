@@ -744,7 +744,7 @@ export default function App() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setShowAddTx(true)}
-              className="px-4 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer transition-colors"
             >
               <Plus className="w-4 h-4" /> Quick Add (৳)
             </button>
@@ -769,7 +769,7 @@ export default function App() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                   <div className="lg:col-span-7 relative pt-2.5">
                     <div className="mx-4 h-6 rounded-t-[18px] bg-[#F59E0B]" />
-                    <div className="-mt-3 rounded-[24px] bg-[#2ECC71] dark:bg-gradient-to-br dark:from-[#111827] dark:to-[#0B1324] dark:border dark:border-emerald-500/35 p-5 text-white emerald-card-shadow">
+                    <div className="-mt-3 rounded-[24px] bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#082E1D] dark:from-[#111827] dark:to-[#0B1324] border border-emerald-900/30 dark:border-emerald-500/35 p-5 text-white emerald-card-shadow">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-emerald-50">
                           {lang === 'en' ? 'Net Family Balance' : 'পরিবারের মোট ব্যালেন্স'}
@@ -1066,7 +1066,7 @@ export default function App() {
                             setEditingTx(null);
                             setShowAddTx(true);
                           }}
-                          className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+                          className="px-3.5 py-2 rounded-full bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> Add
                         </button>
@@ -1077,7 +1077,7 @@ export default function App() {
                           setEditingSl(null);
                           setSlModalOpen(true);
                         }}
-                        className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+                        className="px-3.5 py-2 rounded-full bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" /> Add Savings / Loan
                       </button>
@@ -1735,7 +1735,7 @@ export default function App() {
           whileTap={FAMILYHUB_MOTION.pressTap}
           animate={{ rotate: fabOpen ? 45 : 0 }}
           onClick={() => setFabOpen((o) => !o)}
-          className="w-12 h-12 rounded-full bg-[#2ECC71] text-white shadow-lg shadow-emerald-600/30 flex items-center justify-center cursor-pointer"
+          className="w-12 h-12 rounded-full bg-[#0F5132] hover:bg-[#0B3D26] text-white shadow-lg shadow-emerald-950/30 flex items-center justify-center cursor-pointer"
         >
           <Plus className="w-6 h-6" />
         </motion.button>

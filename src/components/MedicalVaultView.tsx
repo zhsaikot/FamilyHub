@@ -77,7 +77,8 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
   const [chkTitle, setChkTitle] = useState('');
   const [chkHospital, setChkHospital] = useState('');
   const [chkDoctor, setChkDoctor] = useState('');
-  const [chkDateTime, setChkDateTime] = useState('');
+  const [chkDate, setChkDate] = useState('2026-12-20');
+  const [chkTime, setChkTime] = useState('17:00');
 
   const [repModal, setRepModal] = useState<{ open: boolean; item: MedicalReportItem | null }>({ open: false, item: null });
   const [repTitle, setRepTitle] = useState('');
@@ -98,10 +99,19 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
   const memberReports = reports.filter((r) => r.memberId === member.id);
 
   // Open helpers
+  const formatTime12 = (hhmm: string) => {
+    const [hStr, mStr] = hhmm.split(':');
+    const h = Number(hStr);
+    if (Number.isNaN(h)) return hhmm;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${mStr || '00'} ${ampm}`;
+  };
+
   const openMedModal = (item: MedicineItem | null) => {
     setMedName(item?.name || '');
     setMedNote(item?.note || 'After Meal');
-    setMedTime(item?.time || '08:30 AM');
+    setMedTime('08:30');
     setMedModal({ open: true, item });
   };
 
@@ -109,13 +119,14 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
     setChkTitle(item?.title || '');
     setChkHospital(item?.hospital || '');
     setChkDoctor(item?.doctor || member.doctor || '');
-    setChkDateTime(item?.dateTime || '');
+    setChkDate(new Date().toISOString().slice(0, 10));
+    setChkTime('18:30');
     setChkModal({ open: true, item });
   };
 
   const openRepModal = (item: MedicalReportItem | null) => {
     setRepTitle(item?.title || '');
-    setRepDate(item?.date || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
+    setRepDate(new Date().toISOString().slice(0, 10));
     setRepType(item?.fileType || 'PDF');
     setRepFileName(item?.fileName || '');
     setRepDataUrl(item?.fileDataUrl);
@@ -371,7 +382,7 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
                   memberId: member.id,
                   name: medName.trim(),
                   note: medNote.trim() || 'Daily',
-                  time: medTime.trim() || '08:00 AM',
+                  time: formatTime12(medTime) || '08:00 AM',
                 });
                 setMedModal({ open: false, item: null });
               }}
@@ -384,7 +395,7 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
               <input required value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name (e.g. Napa 500mg)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
               <div className="grid grid-cols-2 gap-2">
                 <input value={medNote} onChange={(e) => setMedNote(e.target.value)} placeholder="Dosage note" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
-                <input value={medTime} onChange={(e) => setMedTime(e.target.value)} placeholder="Time (08:30 AM)" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                <input type="time" value={medTime} onChange={(e) => setMedTime(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
               </div>
               <div className="flex gap-2 pt-1">
                 {medModal.item && (
@@ -405,13 +416,14 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!chkTitle.trim()) return;
+                const dateFormatted = new Date(`${chkDate}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 onSaveCheckup({
                   id: chkModal.item?.id || `chk_${Date.now()}`,
                   memberId: member.id,
                   title: chkTitle.trim(),
                   hospital: chkHospital.trim() || 'Hospital',
                   doctor: chkDoctor.trim() || 'Doctor',
-                  dateTime: chkDateTime.trim() || 'Upcoming',
+                  dateTime: `${dateFormatted}, ${formatTime12(chkTime)}`,
                 });
                 setChkModal({ open: false, item: null });
               }}
@@ -423,9 +435,16 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
               </div>
               <input required value={chkTitle} onChange={(e) => setChkTitle(e.target.value)} placeholder="Checkup title (e.g. Eye Checkup)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
               <input value={chkHospital} onChange={(e) => setChkHospital(e.target.value)} placeholder="Hospital / Clinic" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <input value={chkDoctor} onChange={(e) => setChkDoctor(e.target.value)} placeholder="Doctor name" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
               <div className="grid grid-cols-2 gap-2">
-                <input value={chkDoctor} onChange={(e) => setChkDoctor(e.target.value)} placeholder="Doctor name" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
-                <input value={chkDateTime} onChange={(e) => setChkDateTime(e.target.value)} placeholder="Dec 20, 5:00 PM" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">Date</label>
+                  <input type="date" value={chkDate} onChange={(e) => setChkDate(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">Time</label>
+                  <input type="time" value={chkTime} onChange={(e) => setChkTime(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                </div>
               </div>
               <div className="flex gap-2 pt-1">
                 {chkModal.item && (
@@ -489,7 +508,7 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
                   <option value="PDF">PDF</option>
                   <option value="IMG">Image</option>
                 </select>
-                <input value={repDate} onChange={(e) => setRepDate(e.target.value)} placeholder="Date" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                <input type="date" value={repDate} onChange={(e) => setRepDate(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
               </div>
               <div className="flex gap-2 pt-1">
                 {repModal.item && (

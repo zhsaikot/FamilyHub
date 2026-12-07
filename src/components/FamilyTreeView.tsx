@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ZoomIn, ZoomOut, Maximize2, Phone, HeartPulse, MapPin, X, Pencil } from 'lucide-react';
-import { FamilyMember, calculateAge } from '../data/familyData';
+import { FamilyMember, Transaction, calculateAge, formatBDT, getMemberFinanceStats } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
 interface FamilyTreeViewProps {
   members: FamilyMember[];
+  transactions: Transaction[];
   onOpenMedical: () => void;
   onEditMember: (member: FamilyMember) => void;
 }
 
-export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, onOpenMedical, onEditMember }) => {
+export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, transactions, onOpenMedical, onEditMember }) => {
   const [scale, setScale] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(members[0]?.id || null);
 
@@ -152,7 +153,22 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, onOpenM
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 mt-4">
+            <div className="grid grid-cols-2 gap-2.5 mt-3.5">
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2">
+                <div className="text-[10px] font-semibold text-[#0F5132] dark:text-emerald-400">Income</div>
+                <div className="font-display tabular-nums text-sm font-bold text-[#0F5132] dark:text-emerald-300">
+                  + {formatBDT(getMemberFinanceStats(selected.id, transactions).income)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-3 py-2">
+                <div className="text-[10px] font-semibold text-[#B45309] dark:text-amber-400">Expense</div>
+                <div className="font-display tabular-nums text-sm font-bold text-[#B45309] dark:text-amber-300">
+                  - {formatBDT(getMemberFinanceStats(selected.id, transactions).expense)}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mt-3">
               <a
                 href={`tel:${selected.phone}`}
                 className="flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-800 dark:text-slate-200"

@@ -22,15 +22,21 @@ export interface HouseholdInfo {
   location: string;
 }
 
+export interface FinanceCategory {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface Transaction {
   id: string;
   title: string;
-  method: 'bKash' | 'City Bank' | 'Cash';
+  method: 'bKash' | 'City Bank' | 'Cash' | 'Nagad';
   date: string;
   amount: number;
   type: 'income' | 'expense';
-  category: 'Household' | 'Medical' | 'Groceries' | 'Salary';
-  member: 'Self' | 'Wife' | 'Parents';
+  category: string;
+  memberIds: string[]; // 1 or more family member IDs
 }
 
 export interface ChecklistItem {
@@ -105,10 +111,25 @@ export const formatLiveDate = (date: Date, lang: 'en' | 'bn'): string => {
   });
 };
 
+export const getMemberFinanceStats = (memberId: string, transactions: Transaction[]) => {
+  const tagged = transactions.filter((t) => t.memberIds.includes(memberId));
+  const income = tagged.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const expense = tagged.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  return { income, expense, tagged };
+};
+
 export const INITIAL_HOUSEHOLD: HouseholdInfo = {
   name: 'Rahman Household',
   location: 'Mirpur-10, Dhaka',
 };
+
+export const INITIAL_CATEGORIES: FinanceCategory[] = [
+  { id: 'c1', name: 'Household', color: '#0F5132' },
+  { id: 'c2', name: 'Medical', color: '#EF4444' },
+  { id: 'c3', name: 'Groceries', color: '#2ECC71' },
+  { id: 'c4', name: 'Salary', color: '#0EA5E9' },
+  { id: 'c5', name: 'Utilities', color: '#F59E0B' },
+];
 
 export const FAMILY_MEMBERS: FamilyMember[] = [
   {
@@ -204,11 +225,11 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
 ];
 
 export const INITIAL_TRANSACTIONS: Transaction[] = [
-  { id: 't1', title: 'Shwapno Super Shop', method: 'bKash', date: 'Today, 4:15 PM', amount: 3450, type: 'expense', category: 'Groceries', member: 'Wife' },
-  { id: 't2', title: 'Monthly Salary Credit', method: 'City Bank', date: 'Dec 1, 2026', amount: 115000, type: 'income', category: 'Salary', member: 'Self' },
-  { id: 't3', title: 'Lazz Pharma — Abbu', method: 'Cash', date: 'Dec 5, 2026', amount: 2180, type: 'expense', category: 'Medical', member: 'Parents' },
-  { id: 't4', title: 'DESCO Utility Bill', method: 'bKash', date: 'Dec 3, 2026', amount: 3120, type: 'expense', category: 'Household', member: 'Self' },
-  { id: 't5', title: 'Freelance Consulting', method: 'City Bank', date: 'Dec 2, 2026', amount: 30000, type: 'income', category: 'Salary', member: 'Self' },
+  { id: 't1', title: 'Shwapno Super Shop', method: 'bKash', date: 'Today, 4:15 PM', amount: 3450, type: 'expense', category: 'Groceries', memberIds: ['1', '2'] },
+  { id: 't2', title: 'Monthly Salary Credit', method: 'City Bank', date: 'Dec 1, 2026', amount: 115000, type: 'income', category: 'Salary', memberIds: ['1'] },
+  { id: 't3', title: 'Lazz Pharma — Abbu', method: 'Cash', date: 'Dec 5, 2026', amount: 2180, type: 'expense', category: 'Medical', memberIds: ['3', '4'] },
+  { id: 't4', title: 'DESCO Utility Bill', method: 'bKash', date: 'Dec 3, 2026', amount: 3120, type: 'expense', category: 'Utilities', memberIds: ['1'] },
+  { id: 't5', title: 'UX Design Retainer', method: 'City Bank', date: 'Dec 2, 2026', amount: 30000, type: 'income', category: 'Salary', memberIds: ['2'] },
 ];
 
 export const INITIAL_CHECKLISTS: ChecklistItem[] = [

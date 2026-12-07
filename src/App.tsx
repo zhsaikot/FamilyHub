@@ -22,20 +22,24 @@ import {
   Pencil,
   UserPlus,
   CalendarDays,
+  Settings2,
 } from 'lucide-react';
 import {
   FAMILY_MEMBERS,
   INITIAL_HOUSEHOLD,
+  INITIAL_CATEGORIES,
   INITIAL_TRANSACTIONS,
   INITIAL_CHECKLISTS,
   INITIAL_MEMORIES,
   FamilyMember,
   HouseholdInfo,
+  FinanceCategory,
   formatBDT,
   calculateAge,
   getNextBirthday,
   getTimeGreeting,
   formatLiveDate,
+  getMemberFinanceStats,
   Transaction,
   ChecklistItem,
   MemoryItem,
@@ -48,6 +52,9 @@ import { MedicalVaultView } from './components/MedicalVaultView';
 import { MemberModal } from './components/MemberModal';
 import { HouseholdModal } from './components/HouseholdModal';
 import { ChecklistModal } from './components/ChecklistModal';
+import { TransactionModal } from './components/TransactionModal';
+import { CategoryModal } from './components/CategoryModal';
+import { MemberProfileModal } from './components/MemberProfileModal';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
 type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
@@ -110,23 +117,24 @@ export default function App() {
   // Persisted Family, Household, Finance, Checklists, Memories
   const [members, setMembers] = useStoredState<FamilyMember[]>('fh_members_v1', FAMILY_MEMBERS);
   const [household, setHousehold] = useStoredState<HouseholdInfo>('fh_household_v1', INITIAL_HOUSEHOLD);
-  const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v1', INITIAL_TRANSACTIONS);
+  const [categories, setCategories] = useStoredState<FinanceCategory[]>('fh_categories_v1', INITIAL_CATEGORIES);
+  const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v2', INITIAL_TRANSACTIONS);
   const [checklists, setChecklists] = useStoredState<ChecklistItem[]>('fh_lists_v1', INITIAL_CHECKLISTS);
   const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v1', INITIAL_MEMORIES);
 
-  const [financeMemberFilter, setFinanceMemberFilter] = useState<'All' | 'Self' | 'Wife' | 'Parents'>('All');
+  const [financeMemberFilter, setFinanceMemberFilter] = useState<string>('All');
   const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
   const [quickAdd, setQuickAdd] = useState('');
 
   const [fabOpen, setFabOpen] = useState(false);
   const [showAddTx, setShowAddTx] = useState(false);
-  const [txTitle, setTxTitle] = useState('');
-  const [txAmount, setTxAmount] = useState('');
-  const [txType, setTxType] = useState<'expense' | 'income'>('expense');
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
 
-  // Member & Household Edit Modals
+  // Member, Profile & Household Modals
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
+  const [viewingMember, setViewingMember] = useState<FamilyMember | null>(null);
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
   const [editingChecklistItem, setEditingChecklistItem] = useState<ChecklistItem | null>(null);
 
@@ -146,7 +154,20 @@ export default function App() {
   const filteredTransactions =
     financeMemberFilter === 'All'
       ? transactions
-      : transactions.filter((t) => t.member === financeMemberFilter);
+      : transactions.filter((t) => t.memberIds.includes(financeMemberFilter));
+
+  // Expense breakdown by dynamic categories
+  const expenseByCategory = categories
+    .map((cat) => {
+      const sum = filteredTransactions
+        .filter((t) => t.type === 'expense' && t.category === cat.name)
+        .reduce((s, t) => s + t.amount, 0);
+      return { ...cat, sum };
+    })
+    .filter((c) => c.sum > 0);
+  const filteredExpenseTotal = filteredTransactions
+    .filter((t) => t.type === 'expense')
+    .reduce((s, t) => s + t.amount, 0);
 
   const sortedChecklists = [...checklists]
     .filter((c) => listFilter === 'All' || c.category === listFilter)
@@ -184,26 +205,13 @@ export default function App() {
     setQuickAdd('');
   };
 
-  const handleAddTx = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = Number(txAmount);
-    if (!txTitle.trim() || !amt) return;
-    setTransactions((prev) => [
-      {
-        id: String(Date.now()),
-        title: txTitle.trim(),
-        method: 'bKash',
-        date: 'Just now',
-        amount: amt,
-        type: txType,
-        category: txType === 'income' ? 'Salary' : 'Household',
-        member: 'Self',
-      },
-      ...prev,
-    ]);
-    setTxTitle('');
-    setTxAmount('');
+  const handleSaveTx = (saved: Transaction) => {
+    setTransactions((prev) => {
+      const exists = prev.some((t) => t.id === saved.id);
+      return exists ? prev.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...prev];
+    });
     setShowAddTx(false);
+    setEditingTx(null);
   };
 
   const handleQuickMemory = () => {
@@ -625,54 +633,63 @@ export default function App() {
 
                 {familySubTab === 'directory' ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {members.map((m) => (
-                      <motion.div
-                        key={m.id}
-                        whileTap={FAMILYHUB_MOTION.pressTap}
-                        className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center gap-3.5 emerald-card-shadow"
-                      >
-                        <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={50} ringColor={m.ringColor} />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-display text-sm font-bold truncate">
-                              {m.name}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold whitespace-nowrap shrink-0">
-                              {m.relation} · {calculateAge(m.birthday)}y
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {m.occupation} · {m.location}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            🎂 {m.birthday}
-                          </div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-bold">
-                          {m.bloodGroup}
-                        </span>
-                        <button
-                          onClick={() => {
-                            setEditingMember(m);
-                            setMemberModalOpen(true);
-                          }}
-                          className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
-                          title="Edit Details"
+                    {members.map((m) => {
+                      const stats = getMemberFinanceStats(m.id, transactions);
+                      return (
+                        <motion.div
+                          key={m.id}
+                          whileTap={FAMILYHUB_MOTION.pressTap}
+                          onClick={() => setViewingMember(m)}
+                          className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center gap-3.5 emerald-card-shadow cursor-pointer hover:border-[#2ECC71]/60 transition-colors"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <a
-                          href={`tel:${m.phone}`}
-                          className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                        </a>
-                      </motion.div>
-                    ))}
+                          <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={50} ringColor={m.ringColor} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display text-sm font-bold truncate">
+                                {m.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold whitespace-nowrap shrink-0">
+                                {m.relation} · {calculateAge(m.birthday)}y
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {m.occupation} · {m.location}
+                            </div>
+                            <div className="flex items-center gap-2.5 text-[11px] mt-1 tabular-nums">
+                              <span className="text-[#0F5132] dark:text-emerald-400 font-semibold">+{formatBDT(stats.income)}</span>
+                              <span className="text-[#F59E0B] font-semibold">-{formatBDT(stats.expense)}</span>
+                            </div>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-bold shrink-0">
+                            {m.bloodGroup}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingMember(m);
+                              setMemberModalOpen(true);
+                            }}
+                            className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+                            title="Edit Details"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <a
+                            href={`tel:${m.phone}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400 shrink-0"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </a>
+                        </motion.div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <FamilyTreeView
                     members={members}
+                    transactions={transactions}
                     onOpenMedical={() => setActiveTab('medical')}
                     onEditMember={(m) => {
                       setEditingMember(m);
@@ -685,61 +702,147 @@ export default function App() {
 
             {activeTab === 'finance' && (
               <motion.div key="finance" {...FAMILYHUB_MOTION.viewSlide} className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    onClick={() => setCategoryModalOpen(true)}
+                    className="px-3.5 py-2 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Settings2 className="w-3.5 h-3.5 text-[#0F5132] dark:text-emerald-400" />
+                    Manage Categories
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditingTx(null);
+                      setShowAddTx(true);
+                    }}
+                    className="px-3.5 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Income / Expense
+                  </button>
+                </div>
+
                 <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-5 flex items-center gap-6 emerald-card-shadow">
                   <svg width="110" height="110" viewBox="0 0 120 120" className="shrink-0">
                     <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="12" />
-                    <circle cx="60" cy="60" r="46" fill="none" stroke="#0F5132" strokeWidth="12" strokeDasharray="145 289" transform="rotate(-90 60 60)" />
-                    <circle cx="60" cy="60" r="46" fill="none" stroke="#F59E0B" strokeWidth="12" strokeDasharray="80 289" strokeDashoffset="-155" transform="rotate(-90 60 60)" />
-                    <circle cx="60" cy="60" r="46" fill="none" stroke="#2ECC71" strokeWidth="12" strokeDasharray="45 289" strokeDashoffset="-245" transform="rotate(-90 60 60)" />
+                    {(() => {
+                      const circ = 2 * Math.PI * 46;
+                      let offset = 0;
+                      return expenseByCategory.map((cat) => {
+                        const len = filteredExpenseTotal > 0 ? (cat.sum / filteredExpenseTotal) * circ : 0;
+                        const el = (
+                          <circle
+                            key={cat.id}
+                            cx="60"
+                            cy="60"
+                            r="46"
+                            fill="none"
+                            stroke={cat.color}
+                            strokeWidth="12"
+                            strokeDasharray={`${len} ${circ}`}
+                            strokeDashoffset={-offset}
+                            transform="rotate(-90 60 60)"
+                          />
+                        );
+                        offset += len;
+                        return el;
+                      });
+                    })()}
                     <text x="60" y="56" textAnchor="middle" fill="#64748B" fontSize="10">Spent</text>
                     <text x="60" y="73" textAnchor="middle" fill="currentColor" fontSize="13" fontWeight="700">
-                      {formatBDT(totalExpense)}
+                      {formatBDT(filteredExpenseTotal)}
                     </text>
                   </svg>
                   <div className="flex-1 space-y-2 text-xs">
-                    <div className="flex justify-between"><span className="text-slate-500">● Household</span><span className="font-bold tabular-nums">৳ 34,200</span></div>
-                    <div className="flex justify-between"><span className="text-slate-500">● Medical</span><span className="font-bold tabular-nums text-[#F59E0B]">৳ 18,900</span></div>
-                    <div className="flex justify-between"><span className="text-slate-500">● Groceries</span><span className="font-bold tabular-nums text-[#2ECC71]">৳ 15,350</span></div>
+                    {expenseByCategory.length === 0 ? (
+                      <div className="text-slate-400">No expenses in this filter</div>
+                    ) : (
+                      expenseByCategory.map((cat) => (
+                        <div key={cat.id} className="flex justify-between items-center">
+                          <span className="text-slate-500 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
+                            {cat.name}
+                          </span>
+                          <span className="font-bold tabular-nums">{formatBDT(cat.sum)}</span>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
 
+                {/* Dynamic Member Filter Chips */}
                 <div className="flex gap-2 overflow-x-auto pb-1">
-                  {(['All', 'Self', 'Wife', 'Parents'] as const).map((m) => (
+                  <button
+                    onClick={() => setFinanceMemberFilter('All')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer whitespace-nowrap ${
+                      financeMemberFilter === 'All'
+                        ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                        : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    All Members
+                  </button>
+                  {members.map((m) => (
                     <button
-                      key={m}
-                      onClick={() => setFinanceMemberFilter(m)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
-                        financeMemberFilter === m
+                      key={m.id}
+                      onClick={() => setFinanceMemberFilter(m.id)}
+                      className={`pl-1.5 pr-3 py-1 rounded-full text-xs font-semibold border cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                        financeMemberFilter === m.id
                           ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
                           : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
                       }`}
                     >
-                      {m}
+                      <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={20} ringColor="#2ECC71" />
+                      {m.name.split(' ')[0]}
                     </button>
                   ))}
                 </div>
 
                 <div className="space-y-2.5">
-                  {filteredTransactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between emerald-card-shadow"
-                    >
-                      <div>
-                        <div className="text-sm font-semibold">{tx.title}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="font-semibold text-[#0F5132] dark:text-emerald-400">{tx.method}</span> · {tx.date}
+                  {filteredTransactions.map((tx) => {
+                    const taggedMembers = members.filter((m) => tx.memberIds.includes(m.id));
+                    return (
+                      <div
+                        key={tx.id}
+                        onClick={() => {
+                          setEditingTx(tx);
+                          setShowAddTx(true);
+                        }}
+                        className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between gap-3 emerald-card-shadow cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold truncate">{tx.title}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                              {tx.category}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            <span className="font-semibold text-[#0F5132] dark:text-emerald-400">{tx.method}</span> · {tx.date}
+                          </div>
+                          {taggedMembers.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {taggedMembers.map((tm) => (
+                                <span
+                                  key={tm.id}
+                                  className="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-300 text-[10px] font-semibold"
+                                >
+                                  <PortraitAvatar memberKey={tm.key} photoUrl={tm.photoUrl} size={14} ringColor="#2ECC71" />
+                                  {tm.name.split(' ')[0]}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div
+                          className={`font-display tabular-nums text-sm font-bold shrink-0 ${
+                            tx.type === 'income' ? 'text-[#2ECC71]' : 'text-[#F59E0B]'
+                          }`}
+                        >
+                          {tx.type === 'income' ? '+' : '-'} {formatBDT(tx.amount)}
                         </div>
                       </div>
-                      <div
-                        className={`font-display tabular-nums text-sm font-bold ${
-                          tx.type === 'income' ? 'text-[#2ECC71]' : 'text-[#F59E0B]'
-                        }`}
-                      >
-                        {tx.type === 'income' ? '+' : '-'} {formatBDT(tx.amount)}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </motion.div>
             )}
@@ -921,62 +1024,43 @@ export default function App() {
       {/* MODALS */}
       <AnimatePresence>
         {showAddTx && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          >
-            <motion.form
-              initial={{ scale: 0.95, y: 12 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 12 }}
-              onSubmit={handleAddTx}
-              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold">Add BDT Transaction</h3>
-                <button type="button" onClick={() => setShowAddTx(false)} className="cursor-pointer">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(['expense', 'income'] as const).map((tp) => (
-                  <button
-                    key={tp}
-                    type="button"
-                    onClick={() => setTxType(tp)}
-                    className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
-                      txType === tp
-                        ? 'bg-[#0F5132] text-white'
-                        : 'bg-[#F6F8F7] dark:bg-[#0F1629] text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {tp}
-                  </button>
-                ))}
-              </div>
-              <input
-                value={txTitle}
-                onChange={(e) => setTxTitle(e.target.value)}
-                placeholder="Title (e.g. Shwapno Groceries)"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-sm outline-none"
-              />
-              <input
-                type="number"
-                value={txAmount}
-                onChange={(e) => setTxAmount(e.target.value)}
-                placeholder="Amount in ৳ BDT"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-sm outline-none"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#2ECC71] text-white text-sm font-bold cursor-pointer"
-              >
-                Save Transaction
-              </button>
-            </motion.form>
-          </motion.div>
+          <TransactionModal
+            members={members}
+            categories={categories}
+            initialTx={editingTx}
+            onClose={() => {
+              setShowAddTx(false);
+              setEditingTx(null);
+            }}
+            onSave={handleSaveTx}
+            onOpenCategories={() => setCategoryModalOpen(true)}
+          />
+        )}
+
+        {categoryModalOpen && (
+          <CategoryModal
+            categories={categories}
+            onClose={() => setCategoryModalOpen(false)}
+            onSaveCategories={setCategories}
+          />
+        )}
+
+        {viewingMember && (
+          <MemberProfileModal
+            member={viewingMember}
+            transactions={transactions}
+            onClose={() => setViewingMember(null)}
+            onEdit={() => {
+              const target = viewingMember;
+              setViewingMember(null);
+              setEditingMember(target);
+              setMemberModalOpen(true);
+            }}
+            onOpenMedical={() => {
+              setViewingMember(null);
+              setActiveTab('medical');
+            }}
+          />
         )}
 
         {memberModalOpen && (

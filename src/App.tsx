@@ -416,27 +416,49 @@ export default function App() {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0 pb-28 lg:pb-10">
         {/* Mobile Emerald Header */}
-        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-9 relative overflow-hidden">
+        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-4 pt-5 pb-9 relative overflow-hidden">
           <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#2ECC71]/20 blur-2xl pointer-events-none" />
-          <div className="flex items-center justify-between gap-3 relative z-10">
+          <div className="flex items-center justify-between gap-2.5 relative z-10">
             <div className="min-w-0 flex-1">
-              <h1 className="font-display text-xl font-bold tracking-tight truncate">
+              <h1 className="font-display text-lg font-bold tracking-tight truncate">
                 {titleMap[activeTab][lang]}
               </h1>
-              <p className="text-xs text-emerald-100/85 mt-0.5 flex items-center gap-1.5 truncate">
-                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{liveDateLabel} · {household.name}</span>
-              </p>
+              <div className="text-[11px] text-emerald-100/90 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  <CalendarDays className="w-3 h-3 shrink-0" />
+                  {liveDateLabel}
+                </span>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => setHouseholdModalOpen(true)}
+                  className="inline-flex items-center gap-1 underline decoration-emerald-300/60 underline-offset-2 font-semibold cursor-pointer truncate max-w-[150px]"
+                  title="Edit Household Info"
+                >
+                  <span className="truncate">{household.name}</span>
+                  <Pencil className="w-2.5 h-2.5 shrink-0" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
+                type="button"
+                onClick={lockApp}
+                className="p-2 rounded-full bg-white/15 cursor-pointer"
+                title="Lock Vault"
+              >
+                <Lock className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setDarkMode((d) => !d)}
                 className="p-2 rounded-full bg-white/15 cursor-pointer"
                 title="Toggle Dark Mode"
               >
-                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (selfMember) {
                     setEditingMember(selfMember);
@@ -444,8 +466,9 @@ export default function App() {
                   }
                 }}
                 className="cursor-pointer"
+                title="Edit My Profile"
               >
-                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={34} ringColor="#2ECC71" />
+                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={32} ringColor="#2ECC71" />
               </button>
             </div>
           </div>
@@ -645,7 +668,7 @@ export default function App() {
                 </div>
 
                 {familySubTab === 'directory' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {members.map((m) => {
                       const stats = getMemberFinanceStats(m.id, transactions);
                       return (
@@ -653,11 +676,11 @@ export default function App() {
                           key={m.id}
                           whileTap={FAMILYHUB_MOTION.pressTap}
                           onClick={() => setViewingMember(m)}
-                          className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center gap-3.5 emerald-card-shadow cursor-pointer hover:border-[#2ECC71]/60 transition-colors"
+                          className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 sm:p-4 flex items-center gap-3 emerald-card-shadow cursor-pointer hover:border-[#2ECC71]/60 transition-colors"
                         >
-                          <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={50} ringColor={m.ringColor} />
+                          <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={46} ringColor={m.ringColor} />
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-display text-sm font-bold truncate">
                                 {m.name}
                               </span>
@@ -673,28 +696,32 @@ export default function App() {
                               <span className="text-[#F59E0B] font-semibold">-{formatBDT(stats.expense)}</span>
                             </div>
                           </div>
-                          <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-xs font-bold shrink-0">
-                            {m.bloodGroup}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingMember(m);
-                              setMemberModalOpen(true);
-                            }}
-                            className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
-                            title="Edit Details"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <a
-                            href={`tel:${m.phone}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-8 h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400 shrink-0"
-                          >
-                            <Phone className="w-3.5 h-3.5" />
-                          </a>
+                          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 text-[11px] font-bold">
+                              {m.bloodGroup}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingMember(m);
+                                  setMemberModalOpen(true);
+                                }}
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
+                                title="Edit Details"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <a
+                                href={`tel:${m.phone}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-[#0F5132] dark:text-emerald-400"
+                              >
+                                <Phone className="w-3.5 h-3.5" />
+                              </a>
+                            </div>
+                          </div>
                         </motion.div>
                       );
                     })}

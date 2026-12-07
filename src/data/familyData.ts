@@ -60,6 +60,33 @@ export interface MemoryItem {
   memberKey: AvatarKey;
 }
 
+export interface MedicineItem {
+  id: string;
+  memberId: string;
+  name: string;
+  note: string;
+  time: string;
+}
+
+export interface CheckupItem {
+  id: string;
+  memberId: string;
+  title: string;
+  hospital: string;
+  doctor: string;
+  dateTime: string;
+}
+
+export interface MedicalReportItem {
+  id: string;
+  memberId: string;
+  title: string;
+  fileType: 'PDF' | 'IMG';
+  date: string;
+  fileName?: string;
+  fileDataUrl?: string;
+}
+
 export const formatBDT = (amount: number): string => {
   return `৳ ${Math.abs(amount).toLocaleString('en-IN')}`;
 };
@@ -274,4 +301,21 @@ export const INITIAL_MEMORIES: MemoryItem[] = [
     accent: '#F59E0B',
     memberKey: 'ammu',
   },
+];
+
+export const INITIAL_MEDICINES: MedicineItem[] = [
+  { id: 'med1', memberId: '3', name: 'Amlodipine 5mg', note: 'After Breakfast', time: '08:30 AM' },
+  { id: 'med2', memberId: '3', name: 'Atorvastatin 10mg', note: 'Before Sleep', time: '10:30 PM' },
+  { id: 'med3', memberId: '3', name: 'Metformin 500mg', note: 'After Dinner', time: '09:00 PM' },
+  { id: 'med4', memberId: '4', name: 'Calcium + Vitamin D3', note: 'After Lunch', time: '02:00 PM' },
+];
+
+export const INITIAL_CHECKUPS: CheckupItem[] = [
+  { id: 'chk1', memberId: '3', title: 'Cardiology Follow-up', hospital: 'Square Hospital', doctor: 'Dr. Kamal Uddin', dateTime: 'Tomorrow, 6:30 PM' },
+  { id: 'chk2', memberId: '6', title: 'Pediatric Wellness Check', hospital: 'Evercare Dhaka', doctor: 'Dr. Mahbubul Alam', dateTime: 'Dec 15, 11:00 AM' },
+];
+
+export const INITIAL_REPORTS: MedicalReportItem[] = [
+  { id: 'rep1', memberId: '3', title: 'Lipid Profile.pdf', fileType: 'PDF', date: 'Nov 28, 2026', fileName: 'Lipid Profile.pdf' },
+  { id: 'rep2', memberId: '3', title: 'ECG_Report.jpg', fileType: 'IMG', date: 'Nov 14, 2026', fileName: 'ECG_Report.jpg' },
 ];

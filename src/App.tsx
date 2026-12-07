@@ -31,9 +31,15 @@ import {
   INITIAL_TRANSACTIONS,
   INITIAL_CHECKLISTS,
   INITIAL_MEMORIES,
+  INITIAL_MEDICINES,
+  INITIAL_CHECKUPS,
+  INITIAL_REPORTS,
   FamilyMember,
   HouseholdInfo,
   FinanceCategory,
+  MedicineItem,
+  CheckupItem,
+  MedicalReportItem,
   formatBDT,
   calculateAge,
   getNextBirthday,
@@ -121,6 +127,9 @@ export default function App() {
   const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v2', INITIAL_TRANSACTIONS);
   const [checklists, setChecklists] = useStoredState<ChecklistItem[]>('fh_lists_v1', INITIAL_CHECKLISTS);
   const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v1', INITIAL_MEMORIES);
+  const [medicines, setMedicines] = useStoredState<MedicineItem[]>('fh_meds_v1', INITIAL_MEDICINES);
+  const [checkups, setCheckups] = useStoredState<CheckupItem[]>('fh_checkups_v1', INITIAL_CHECKUPS);
+  const [reports, setReports] = useStoredState<MedicalReportItem[]>('fh_reports_v1', INITIAL_REPORTS);
 
   const [financeMemberFilter, setFinanceMemberFilter] = useState<string>('All');
   const [listFilter, setListFilter] = useState<'All' | 'Household' | "Wife's List" | 'My List' | 'Medicine'>('All');
@@ -150,6 +159,8 @@ export default function App() {
   const netBalance = 207950 + totalIncome - totalExpense;
 
   const nextBday = getNextBirthday(members);
+  const nextCheckup = checkups[0];
+  const nextCheckupMember = nextCheckup ? members.find((m) => m.id === nextCheckup.memberId) : undefined;
 
   const filteredTransactions =
     financeMemberFilter === 'All'
@@ -544,10 +555,14 @@ export default function App() {
                         <div className="flex items-center gap-1 text-[10px] font-bold text-rose-500">
                           <Stethoscope className="w-3.5 h-3.5" /> DOCTOR CHECKUP
                         </div>
-                        <div className="font-display text-sm font-bold mt-1">Abbu (Cardio)</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">Tomorrow · 6:30 PM</div>
+                        <div className="font-display text-sm font-bold mt-1">
+                          {nextCheckup ? `${nextCheckupMember?.name.split(' ')[0] || 'Family'} (${nextCheckup.title})` : 'No Checkup'}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {nextCheckup ? nextCheckup.dateTime : 'Tap to schedule'}
+                        </div>
                       </div>
-                      <PortraitAvatar memberKey="abbu" size={38} ringColor="#EF4444" className="hidden sm:block" />
+                      <PortraitAvatar memberKey={nextCheckupMember?.key || 'abbu'} photoUrl={nextCheckupMember?.photoUrl} size={38} ringColor="#EF4444" className="hidden sm:block" />
                     </motion.div>
                   </div>
                 </div>
@@ -942,15 +957,38 @@ export default function App() {
 
             {activeTab === 'medical' && (
               <motion.div key="medical" {...FAMILYHUB_MOTION.viewSlide}>
-                <MedicalVaultView members={members} />
+                <MedicalVaultView
+                  members={members}
+                  medicines={medicines}
+                  checkups={checkups}
+                  reports={reports}
+                  onSaveMed={(item) =>
+                    setMedicines((prev) =>
+                      prev.some((m) => m.id === item.id) ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item]
+                    )
+                  }
+                  onDeleteMed={(id) => setMedicines((prev) => prev.filter((m) => m.id !== id))}
+                  onSaveCheckup={(item) =>
+                    setCheckups((prev) =>
+                      prev.some((c) => c.id === item.id) ? prev.map((c) => (c.id === item.id ? item : c)) : [...prev, item]
+                    )
+                  }
+                  onDeleteCheckup={(id) => setCheckups((prev) => prev.filter((c) => c.id !== id))}
+                  onSaveReport={(item) =>
+                    setReports((prev) =>
+                      prev.some((r) => r.id === item.id) ? prev.map((r) => (r.id === item.id ? item : r)) : [item, ...prev]
+                    )
+                  }
+                  onDeleteReport={(id) => setReports((prev) => prev.filter((r) => r.id !== id))}
+                />
               </motion.div>
             )}
           </AnimatePresence>
         </main>
       </div>
 
-      {/* MOBILE MORPHING + FAB (hidden on Checklists so it never overlaps Add button) */}
-      {activeTab !== 'lists' && (
+      {/* MOBILE MORPHING + FAB (hidden on Checklists & Medical so it never overlaps Add/time pills) */}
+      {activeTab !== 'lists' && activeTab !== 'medical' && (
       <div className="lg:hidden fixed right-4 bottom-24 z-40 flex flex-col items-end gap-2">
         <AnimatePresence>
           {fabOpen && (

@@ -1,24 +1,157 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Phone, Pill, Calendar, FileText } from 'lucide-react';
-import { FamilyMember } from '../data/familyData';
+import React, { useState, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Phone, Pill, Calendar, FileText, Plus, Pencil, Trash2, X, Upload, ExternalLink } from 'lucide-react';
+import { FamilyMember, MedicineItem, CheckupItem, MedicalReportItem } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
 interface MedicalVaultViewProps {
   members: FamilyMember[];
+  medicines: MedicineItem[];
+  checkups: CheckupItem[];
+  reports: MedicalReportItem[];
+  onSaveMed: (item: MedicineItem) => void;
+  onDeleteMed: (id: string) => void;
+  onSaveCheckup: (item: CheckupItem) => void;
+  onDeleteCheckup: (id: string) => void;
+  onSaveReport: (item: MedicalReportItem) => void;
+  onDeleteReport: (id: string) => void;
 }
 
-export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({ members }) => {
+function compressReportImage(file: File, maxDim = 1024): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas error'));
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = reject;
+      img.src = reader.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
+  members,
+  medicines,
+  checkups,
+  reports,
+  onSaveMed,
+  onDeleteMed,
+  onSaveCheckup,
+  onDeleteCheckup,
+  onSaveReport,
+  onDeleteReport,
+}) => {
   const [selectedId, setSelectedId] = useState(members[2]?.id || members[0]?.id || '1');
   const [tab, setTab] = useState<'meds' | 'checkups' | 'reports'>('meds');
 
-  const member = members.find((m) => m.id === selectedId) || members[0];
+  // Modals state
+  const [medModal, setMedModal] = useState<{ open: boolean; item: MedicineItem | null }>({ open: false, item: null });
+  const [medName, setMedName] = useState('');
+  const [medNote, setMedNote] = useState('');
+  const [medTime, setMedTime] = useState('');
 
+  const [chkModal, setChkModal] = useState<{ open: boolean; item: CheckupItem | null }>({ open: false, item: null });
+  const [chkTitle, setChkTitle] = useState('');
+  const [chkHospital, setChkHospital] = useState('');
+  const [chkDoctor, setChkDoctor] = useState('');
+  const [chkDateTime, setChkDateTime] = useState('');
+
+  const [repModal, setRepModal] = useState<{ open: boolean; item: MedicalReportItem | null }>({ open: false, item: null });
+  const [repTitle, setRepTitle] = useState('');
+  const [repDate, setRepDate] = useState('');
+  const [repType, setRepType] = useState<'PDF' | 'IMG'>('PDF');
+  const [repFileName, setRepFileName] = useState('');
+  const [repDataUrl, setRepDataUrl] = useState<string | undefined>(undefined);
+  const [uploadError, setUploadError] = useState('');
+  const reportFileRef = useRef<HTMLInputElement>(null);
+
+  const [viewingReport, setViewingReport] = useState<MedicalReportItem | null>(null);
+
+  const member = members.find((m) => m.id === selectedId) || members[0];
   if (!member) return null;
+
+  const memberMeds = medicines.filter((m) => m.memberId === member.id);
+  const memberCheckups = checkups.filter((c) => c.memberId === member.id);
+  const memberReports = reports.filter((r) => r.memberId === member.id);
+
+  // Open helpers
+  const openMedModal = (item: MedicineItem | null) => {
+    setMedName(item?.name || '');
+    setMedNote(item?.note || 'After Meal');
+    setMedTime(item?.time || '08:30 AM');
+    setMedModal({ open: true, item });
+  };
+
+  const openChkModal = (item: CheckupItem | null) => {
+    setChkTitle(item?.title || '');
+    setChkHospital(item?.hospital || '');
+    setChkDoctor(item?.doctor || member.doctor || '');
+    setChkDateTime(item?.dateTime || '');
+    setChkModal({ open: true, item });
+  };
+
+  const openRepModal = (item: MedicalReportItem | null) => {
+    setRepTitle(item?.title || '');
+    setRepDate(item?.date || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
+    setRepType(item?.fileType || 'PDF');
+    setRepFileName(item?.fileName || '');
+    setRepDataUrl(item?.fileDataUrl);
+    setUploadError('');
+    setRepModal({ open: true, item });
+  };
+
+  const handleReportUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    setRepType(isPdf ? 'PDF' : 'IMG');
+    setRepFileName(file.name);
+    if (!repTitle.trim()) setRepTitle(file.name);
+
+    try {
+      if (isPdf) {
+        if (file.size > 2 * 1024 * 1024) {
+          setUploadError('PDF must be under 2 MB for offline browser storage.');
+          return;
+        }
+        const url = await readFileAsDataUrl(file);
+        setRepDataUrl(url);
+      } else {
+        const url = await compressReportImage(file);
+        setRepDataUrl(url);
+      }
+    } catch {
+      setUploadError('Could not read this file.');
+    }
+  };
 
   return (
     <div className="space-y-4">
+      {/* Member Avatar Selector */}
       <div className="flex gap-3.5 overflow-x-auto pb-1">
         {members.map((m) => {
           const active = m.id === member.id;
@@ -48,6 +181,7 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({ members }) =
         })}
       </div>
 
+      {/* Pinned Emergency Card */}
       <div className="rounded-[22px] bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 p-4 emerald-card-shadow">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold tracking-wide text-rose-600 dark:text-rose-400 uppercase">
@@ -70,80 +204,340 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({ members }) =
         </motion.a>
       </div>
 
-      <div className="flex gap-2">
-        {[
-          { id: 'meds', label: 'Daily Meds', icon: Pill },
-          { id: 'checkups', label: 'Checkups', icon: Calendar },
-          { id: 'reports', label: 'Reports', icon: FileText },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id as 'meds' | 'checkups' | 'reports')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition-all ${
-                active
-                  ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
-                  : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {t.label}
-            </button>
-          );
-        })}
+      {/* Sub Tabs + Add Button */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          {[
+            { id: 'meds', label: `Meds (${memberMeds.length})`, icon: Pill },
+            { id: 'checkups', label: `Checkups (${memberCheckups.length})`, icon: Calendar },
+            { id: 'reports', label: `Reports (${memberReports.length})`, icon: FileText },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id as 'meds' | 'checkups' | 'reports')}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition-all ${
+                  active
+                    ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                    : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          onClick={() => {
+            if (tab === 'meds') openMedModal(null);
+            else if (tab === 'checkups') openChkModal(null);
+            else openRepModal(null);
+          }}
+          className="px-3.5 py-1.5 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shadow-sm"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          {tab === 'meds' ? 'Add Med' : tab === 'checkups' ? 'Schedule' : 'Upload Report'}
+        </button>
       </div>
 
+      {/* DAILY MEDS */}
       {tab === 'meds' && (
         <div className="space-y-2.5">
-          {[
-            { name: 'Amlodipine 5mg', note: 'After Breakfast', time: '08:30 AM' },
-            { name: 'Atorvastatin 10mg', note: 'Before Sleep', time: '10:30 PM' },
-            { name: 'Metformin 500mg', note: 'After Dinner', time: '09:00 PM' },
-          ].map((med) => (
-            <div
-              key={med.name}
-              className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between emerald-card-shadow"
-            >
-              <div>
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">{med.name}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{med.note}</div>
+          {memberMeds.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-6 text-center text-xs text-slate-500">
+              No daily medicines added for {member.name.split(' ')[0]} yet.
+            </div>
+          ) : (
+            memberMeds.map((med) => (
+              <div
+                key={med.id}
+                className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between gap-2 emerald-card-shadow"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{med.name}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{med.note}</div>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-xs font-semibold shrink-0">
+                  {med.time}
+                </span>
+                <button
+                  onClick={() => openMedModal(med)}
+                  className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-xs font-semibold">
-                {med.time}
-              </span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
 
+      {/* SCHEDULED CHECKUPS */}
       {tab === 'checkups' && (
-        <div className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow">
-          <div className="text-sm font-bold text-slate-900 dark:text-white">Cardiology Follow-up · Square Hospital</div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">Tomorrow, 6:30 PM · Dr. Kamal Uddin</div>
+        <div className="space-y-2.5">
+          {memberCheckups.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-6 text-center text-xs text-slate-500">
+              No checkups scheduled for {member.name.split(' ')[0]}.
+            </div>
+          ) : (
+            memberCheckups.map((chk) => (
+              <div
+                key={chk.id}
+                className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center justify-between gap-3 emerald-card-shadow"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {chk.title} · {chk.hospital}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+                    {chk.dateTime} · {chk.doctor}
+                  </div>
+                </div>
+                <button
+                  onClick={() => openChkModal(chk)}
+                  className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          )}
         </div>
       )}
 
+      {/* REPORTS (PDF / IMAGE) */}
       {tab === 'reports' && (
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { type: 'PDF', title: 'Lipid Profile.pdf', date: 'Nov 28, 2026' },
-            { type: 'IMG', title: 'ECG_Report.jpg', date: 'Nov 14, 2026' },
-          ].map((r) => (
-            <div
-              key={r.title}
-              className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 emerald-card-shadow"
-            >
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400">
-                {r.type}
-              </span>
-              <div className="text-xs font-bold text-slate-900 dark:text-white mt-2">{r.title}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{r.date}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {memberReports.length === 0 ? (
+            <div className="sm:col-span-2 rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-6 text-center text-xs text-slate-500">
+              No PDF or Image reports uploaded for {member.name.split(' ')[0]} yet.
             </div>
-          ))}
+          ) : (
+            memberReports.map((r) => (
+              <div
+                key={r.id}
+                onClick={() => setViewingReport(r)}
+                className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 emerald-card-shadow cursor-pointer hover:border-[#2ECC71]/60 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      r.fileType === 'PDF'
+                        ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                        : 'bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400'
+                    }`}
+                  >
+                    {r.fileType}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openRepModal(r);
+                    }}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {r.fileType === 'IMG' && r.fileDataUrl && (
+                  <img src={r.fileDataUrl} alt={r.title} className="mt-2 h-24 w-full object-cover rounded-xl" />
+                )}
+                <div className="text-xs font-bold text-slate-900 dark:text-white mt-2 truncate">{r.title}</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center justify-between">
+                  <span>{r.date}</span>
+                  {r.fileDataUrl && <span className="text-[#0F5132] dark:text-emerald-400 font-semibold">Tap to view</span>}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
+
+      {/* MEDICINE MODAL */}
+      <AnimatePresence>
+        {medModal.open && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!medName.trim()) return;
+                onSaveMed({
+                  id: medModal.item?.id || `med_${Date.now()}`,
+                  memberId: member.id,
+                  name: medName.trim(),
+                  note: medNote.trim() || 'Daily',
+                  time: medTime.trim() || '08:00 AM',
+                });
+                setMedModal({ open: false, item: null });
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h4 className="font-display text-sm font-bold">{medModal.item ? 'Edit Medicine' : `Add Medicine · ${member.name.split(' ')[0]}`}</h4>
+                <button type="button" onClick={() => setMedModal({ open: false, item: null })} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              <input required value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name (e.g. Napa 500mg)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <div className="grid grid-cols-2 gap-2">
+                <input value={medNote} onChange={(e) => setMedNote(e.target.value)} placeholder="Dosage note" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                <input value={medTime} onChange={(e) => setMedTime(e.target.value)} placeholder="Time (08:30 AM)" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              </div>
+              <div className="flex gap-2 pt-1">
+                {medModal.item && (
+                  <button type="button" onClick={() => { onDeleteMed(medModal.item!.id); setMedModal({ open: false, item: null }); }} className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                )}
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#2ECC71] text-white text-xs font-bold cursor-pointer">Save</button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+
+        {/* CHECKUP MODAL */}
+        {chkModal.open && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!chkTitle.trim()) return;
+                onSaveCheckup({
+                  id: chkModal.item?.id || `chk_${Date.now()}`,
+                  memberId: member.id,
+                  title: chkTitle.trim(),
+                  hospital: chkHospital.trim() || 'Hospital',
+                  doctor: chkDoctor.trim() || 'Doctor',
+                  dateTime: chkDateTime.trim() || 'Upcoming',
+                });
+                setChkModal({ open: false, item: null });
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h4 className="font-display text-sm font-bold">{chkModal.item ? 'Edit Checkup' : `Schedule Checkup · ${member.name.split(' ')[0]}`}</h4>
+                <button type="button" onClick={() => setChkModal({ open: false, item: null })} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              <input required value={chkTitle} onChange={(e) => setChkTitle(e.target.value)} placeholder="Checkup title (e.g. Eye Checkup)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <input value={chkHospital} onChange={(e) => setChkHospital(e.target.value)} placeholder="Hospital / Clinic" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <div className="grid grid-cols-2 gap-2">
+                <input value={chkDoctor} onChange={(e) => setChkDoctor(e.target.value)} placeholder="Doctor name" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+                <input value={chkDateTime} onChange={(e) => setChkDateTime(e.target.value)} placeholder="Dec 20, 5:00 PM" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              </div>
+              <div className="flex gap-2 pt-1">
+                {chkModal.item && (
+                  <button type="button" onClick={() => { onDeleteCheckup(chkModal.item!.id); setChkModal({ open: false, item: null }); }} className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                )}
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#2ECC71] text-white text-xs font-bold cursor-pointer">Save</button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+
+        {/* REPORT UPLOAD / EDIT MODAL */}
+        {repModal.open && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!repTitle.trim()) return;
+                onSaveReport({
+                  id: repModal.item?.id || `rep_${Date.now()}`,
+                  memberId: member.id,
+                  title: repTitle.trim(),
+                  fileType: repType,
+                  date: repDate.trim() || 'Today',
+                  fileName: repFileName || repTitle.trim(),
+                  fileDataUrl: repDataUrl,
+                });
+                setRepModal({ open: false, item: null });
+              }}
+              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3 shadow-2xl"
+            >
+              <div className="flex justify-between items-center">
+                <h4 className="font-display text-sm font-bold">{repModal.item ? 'Edit Report' : `Upload Report · ${member.name.split(' ')[0]}`}</h4>
+                <button type="button" onClick={() => setRepModal({ open: false, item: null })} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+
+              <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-dashed border-slate-300 dark:border-white/20 p-3 text-center">
+                <input
+                  ref={reportFileRef}
+                  type="file"
+                  accept="application/pdf,image/*"
+                  onChange={handleReportUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => reportFileRef.current?.click()}
+                  className="px-3.5 py-2 rounded-xl bg-[#0F5132] dark:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Choose PDF or Image
+                </button>
+                {repFileName && <div className="text-[11px] text-slate-500 mt-1.5 truncate">{repFileName}</div>}
+                {uploadError && <div className="text-[11px] text-rose-500 mt-1">{uploadError}</div>}
+              </div>
+
+              <input required value={repTitle} onChange={(e) => setRepTitle(e.target.value)} placeholder="Report title (e.g. Blood CBC.pdf)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <div className="grid grid-cols-2 gap-2">
+                <select value={repType} onChange={(e) => setRepType(e.target.value as 'PDF' | 'IMG')} className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none">
+                  <option value="PDF">PDF</option>
+                  <option value="IMG">Image</option>
+                </select>
+                <input value={repDate} onChange={(e) => setRepDate(e.target.value)} placeholder="Date" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              </div>
+              <div className="flex gap-2 pt-1">
+                {repModal.item && (
+                  <button type="button" onClick={() => { onDeleteReport(repModal.item!.id); setRepModal({ open: false, item: null }); }} className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                )}
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#2ECC71] text-white text-xs font-bold cursor-pointer">Save Report</button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+
+        {/* REPORT VIEWER MODAL */}
+        {viewingReport && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="w-full max-w-lg rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3 shadow-2xl">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h4 className="font-display text-sm font-bold">{viewingReport.title}</h4>
+                  <p className="text-[11px] text-slate-500">{viewingReport.fileType} · {viewingReport.date}</p>
+                </div>
+                <button type="button" onClick={() => setViewingReport(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+              </div>
+              {viewingReport.fileDataUrl ? (
+                viewingReport.fileType === 'IMG' ? (
+                  <img src={viewingReport.fileDataUrl} alt={viewingReport.title} className="w-full max-h-[60vh] object-contain rounded-xl bg-slate-100 dark:bg-slate-900" />
+                ) : (
+                  <div className="space-y-3">
+                    <iframe src={viewingReport.fileDataUrl} title={viewingReport.title} className="w-full h-[55vh] rounded-xl border border-slate-200 dark:border-white/10" />
+                    <a
+                      href={viewingReport.fileDataUrl}
+                      download={viewingReport.fileName || `${viewingReport.title}.pdf`}
+                      className="w-full py-2.5 rounded-xl bg-[#0F5132] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Download PDF
+                    </a>
+                  </div>
+                )
+              ) : (
+                <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] p-6 text-center text-xs text-slate-500">
+                  Sample report placeholder. Click Edit to upload an actual PDF or Image file.
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

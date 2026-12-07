@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
-import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault } from './lib/supabaseSync';
+import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault, logHouseholdActivity } from './lib/supabaseSync';
 import { AuthScreen } from './components/AuthScreen';
 import {
   FAMILY_MEMBERS,
@@ -50,6 +50,7 @@ import {
   CheckupItem,
   MedicalReportItem,
   SavingsLoanItem,
+  ActivityLogItem,
   formatBDT,
   calculateAge,
   getNextBirthday,
@@ -73,6 +74,7 @@ import { TransactionModal } from './components/TransactionModal';
 import { CategoryModal } from './components/CategoryModal';
 import { MemberProfileModal } from './components/MemberProfileModal';
 import { SavingsLoanModal } from './components/SavingsLoanModal';
+import { ActivityStatusCard } from './components/ActivityStatusCard';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
 type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
@@ -149,6 +151,7 @@ export default function App() {
   const [checkups, setCheckups] = useStoredState<CheckupItem[]>('fh_checkups_v1', INITIAL_CHECKUPS);
   const [reports, setReports] = useStoredState<MedicalReportItem[]>('fh_reports_v1', INITIAL_REPORTS);
   const [savingsLoans, setSavingsLoans] = useStoredState<SavingsLoanItem[]>('fh_savings_loans_v1', INITIAL_SAVINGS_LOANS);
+  const [activityLogs, setActivityLogs] = useStoredState<ActivityLogItem[]>('fh_activity_v1', []);
 
   const [financeSubTab, setFinanceSubTab] = useState<'transactions' | 'savings'>('transactions');
   const [balanceModalOpen, setBalanceModalOpen] = useState(false);
@@ -184,6 +187,7 @@ export default function App() {
     setCheckups(bundle.checkups);
     setReports(bundle.reports);
     setSavingsLoans(bundle.savingsLoans);
+    setActivityLogs(bundle.activityLogs);
   }, []);
 
   useEffect(() => {
@@ -226,6 +230,7 @@ export default function App() {
           'checkups',
           'medical_reports',
           'savings_loans',
+          'activity_logs',
         ];
         tables.forEach((table) => {
           ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${hid}` }, () => {
@@ -256,6 +261,23 @@ export default function App() {
 
   const selfMember = members.find((m) => m.relation.toLowerCase() === 'self') || members[0];
   const selfFirstName = selfMember?.name.split(' ')[0] || 'Ziaul';
+
+  const recordActivity = (actionType: ActivityLogItem['actionType'], summary: string) => {
+    const actorName = selfMember?.name || session?.user?.email?.split('@')[0] || 'Member';
+    const actorKey = selfMember?.key || 'ziaul';
+    const newItem: ActivityLogItem = {
+      id: `act_${Date.now()}`,
+      actorName,
+      actorKey,
+      actionType,
+      summary,
+      createdAt: new Date().toISOString(),
+    };
+    setActivityLogs((prev) => [newItem, ...prev].slice(0, 20));
+    if (householdId) {
+      logHouseholdActivity(householdId, actorName, actorKey, actionType, summary);
+    }
+  };
 
   const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -300,6 +322,7 @@ export default function App() {
     const target = checklists.find((c) => c.id === id);
     if (!target) return;
     setChecklists((prev) => prev.map((c) => (c.id === id ? { ...c, done: !c.done } : c)));
+    recordActivity('checklist', `${!target.done ? 'Completed' : 'Reopened'} "${target.title}"`);
     if (householdId && target.dbId) {
       await supabase.from('checklists').update({ done: !target.done }).eq('id', target.dbId);
     }
@@ -316,8 +339,21 @@ export default function App() {
       finalPhotoDisplay = uploaded.displayUrl;
     }
     const nextMember = { ...saved, photoUrl: finalPhotoDisplay };
-    const isUpdate = members.some((m) => m.id === saved.id);
+    const existing = members.find((m) => m.id === saved.id);
+    const isUpdate = Boolean(existing);
     setMembers((prev) => (isUpdate ? prev.map((m) => (m.id === saved.id ? nextMember : m)) : [...prev, nextMember]));
+    if (isUpdate && existing) {
+      const diffs: string[] = [];
+      if (existing.name !== saved.name) diffs.push(`Name -> ${saved.name}`);
+      if (existing.bloodGroup !== saved.bloodGroup) diffs.push(`Blood -> ${saved.bloodGroup}`);
+      if (existing.phone !== saved.phone) diffs.push(`Phone updated`);
+      if (existing.location !== saved.location) diffs.push(`Location -> ${saved.location}`);
+      if (existing.birthday !== saved.birthday) diffs.push(`Birthday updated`);
+      if (existing.photoUrl !== saved.photoUrl) diffs.push(`DP updated`);
+      recordActivity('member', `Updated ${saved.name}${diffs.length ? ` (${diffs.join(', ')})` : "'s profile"}`);
+    } else {
+      recordActivity('member', `Added ${saved.name} (${saved.relation}, ${saved.bloodGroup})`);
+    }
 
     if (householdId) {
       const payload = {
@@ -348,9 +384,11 @@ export default function App() {
   };
 
   const handleDeleteMember = async (id: string) => {
+    const target = members.find((m) => m.id === id);
     setMembers((prev) => prev.filter((m) => m.id !== id));
     setMemberModalOpen(false);
     setEditingMember(null);
+    if (target) recordActivity('member', `Removed ${target.name} from family`);
     if (householdId && id.includes('-')) {
       await supabase.from('family_members').delete().eq('id', id);
     }
@@ -389,6 +427,7 @@ export default function App() {
     setTransactions((prev) => (isUpdate ? prev.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...prev]));
     setShowAddTx(false);
     setEditingTx(null);
+    recordActivity('finance', `${isUpdate ? 'Updated' : 'Added'} ${saved.type}: ${saved.title} (${formatBDT(saved.amount)})`);
     if (householdId) {
       const payload = {
         household_id: householdId,
@@ -820,46 +859,52 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Pending Checklists Preview */}
-                <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow">
-                  <div className="flex items-center justify-between mb-3">
-                    <h2 className="font-display text-base font-bold">
-                      {lang === 'en' ? 'Pending Checklists' : 'বাকি কাজের তালিকা'}
-                    </h2>
-                    <button
-                      onClick={() => setActiveTab('lists')}
-                      className="text-xs font-semibold text-[#0F5132] dark:text-emerald-400 cursor-pointer"
-                    >
-                      See all →
-                    </button>
-                  </div>
-                  <div className="space-y-2">
-                    {checklists.slice(0, 3).map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => toggleCheck(item.id)}
-                        className={`flex items-center gap-3 p-3 rounded-2xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200/70 dark:border-white/5 cursor-pointer transition-opacity ${
-                          item.done ? 'opacity-50' : ''
-                        }`}
+                {/* Bottom Bento Row: Pending Checklists (Left / Mobile Top) + Activity & Status Bar (Right / Mobile Bottom) */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-5 rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 emerald-card-shadow">
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="font-display text-base font-bold">
+                        {lang === 'en' ? 'Pending Checklists' : 'বাকি কাজের তালিকা'}
+                      </h2>
+                      <button
+                        onClick={() => setActiveTab('lists')}
+                        className="text-xs font-semibold text-[#0F5132] dark:text-emerald-400 cursor-pointer"
                       >
+                        See all →
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {checklists.slice(0, 4).map((item) => (
                         <div
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
-                            item.done ? 'bg-[#2ECC71] border-[#2ECC71] text-white' : 'border-slate-400'
+                          key={item.id}
+                          onClick={() => toggleCheck(item.id)}
+                          className={`flex items-center gap-3 p-3 rounded-2xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200/70 dark:border-white/5 cursor-pointer transition-opacity ${
+                            item.done ? 'opacity-50' : ''
                           }`}
                         >
-                          {item.done ? '✓' : ''}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className={`text-xs font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
-                            {item.title}
+                          <div
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                              item.done ? 'bg-[#2ECC71] border-[#2ECC71] text-white' : 'border-slate-400'
+                            }`}
+                          >
+                            {item.done ? '✓' : ''}
                           </div>
-                          <div className="text-[11px] text-slate-500">{item.category}</div>
+                          <div className="flex-1 min-w-0">
+                            <div className={`text-xs font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
+                              {item.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500">{item.category}</div>
+                          </div>
+                          <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
+                            {formatBDT(item.price)}
+                          </div>
                         </div>
-                        <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400">
-                          {formatBDT(item.price)}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-7">
+                    <ActivityStatusCard logs={activityLogs} members={members} isSyncing={dataLoading} />
                   </div>
                 </div>
               </motion.div>
@@ -1505,6 +1550,7 @@ export default function App() {
                 const newOpening = desiredNet - totalIncome + totalExpense;
                 setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
                 setBalanceModalOpen(false);
+                recordActivity('finance', `Updated Main Balance to ${formatBDT(desiredNet)}`);
                 if (householdId) {
                   await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
                 }
@@ -1617,6 +1663,7 @@ export default function App() {
                 const newOpening = desiredNet - totalIncome + totalExpense;
                 setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
                 setBalanceModalOpen(false);
+                recordActivity('finance', `Updated Main Balance to ${formatBDT(desiredNet)}`);
                 if (householdId) {
                   await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
                 }
@@ -1791,6 +1838,7 @@ export default function App() {
             onSave={async (info) => {
               setHousehold(info);
               setHouseholdModalOpen(false);
+              recordActivity('household', `Updated household: ${info.name} (${info.location})`);
               if (householdId) {
                 await supabase.from('households').update({ name: info.name, location: info.location }).eq('id', householdId);
               }
@@ -1832,6 +1880,7 @@ export default function App() {
                 const newOpening = desiredNet - totalIncome + totalExpense;
                 setHousehold((prev) => ({ ...prev, openingBalance: newOpening }));
                 setBalanceModalOpen(false);
+                recordActivity('finance', `Updated Main Balance to ${formatBDT(desiredNet)}`);
                 if (householdId) {
                   await supabase.from('households').update({ opening_balance: newOpening }).eq('id', householdId);
                 }

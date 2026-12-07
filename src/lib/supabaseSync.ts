@@ -21,6 +21,7 @@ import {
   CheckupItem,
   MedicalReportItem,
   SavingsLoanItem,
+  ActivityLogItem,
 } from '../data/familyData';
 
 const BUCKET = 'familyhub-vault';
@@ -193,7 +194,7 @@ export async function ensureHouseholdAndSeed(user: User): Promise<string> {
 }
 
 export async function fetchHouseholdBundle(hid: string) {
-  const [hRes, mRes, cRes, tRes, lRes, memRes, medRes, chkRes, repRes, slRes] = await Promise.all([
+  const [hRes, mRes, cRes, tRes, lRes, memRes, medRes, chkRes, repRes, slRes, actRes] = await Promise.all([
     supabase.from('households').select('*').eq('id', hid).single(),
     supabase.from('family_members').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
     supabase.from('finance_categories').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
@@ -204,6 +205,7 @@ export async function fetchHouseholdBundle(hid: string) {
     supabase.from('checkups').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
     supabase.from('medical_reports').select('*').eq('household_id', hid).order('created_at', { ascending: false }),
     supabase.from('savings_loans').select('*').eq('household_id', hid).order('created_at', { ascending: true }),
+    supabase.from('activity_logs').select('*').eq('household_id', hid).order('created_at', { ascending: false }).limit(20),
   ]);
 
   const household: HouseholdInfo = hRes.data
@@ -312,5 +314,30 @@ export async function fetchHouseholdBundle(hid: string) {
     dueDate: r.due_date,
   }));
 
-  return { household, members, categories, transactions, checklists, memories, medicines, checkups, reports, savingsLoans };
+  const activityLogs: ActivityLogItem[] = (actRes.data || []).map((r) => ({
+    id: r.id,
+    actorName: r.actor_name,
+    actorKey: r.actor_key,
+    actionType: r.action_type,
+    summary: r.summary,
+    createdAt: r.created_at,
+  }));
+
+  return { household, members, categories, transactions, checklists, memories, medicines, checkups, reports, savingsLoans, activityLogs };
+}
+
+export async function logHouseholdActivity(
+  householdId: string,
+  actorName: string,
+  actorKey: string,
+  actionType: ActivityLogItem['actionType'],
+  summary: string
+) {
+  await supabase.from('activity_logs').insert({
+    household_id: householdId,
+    actor_name: actorName,
+    actor_key: actorKey,
+    action_type: actionType,
+    summary,
+  });
 }

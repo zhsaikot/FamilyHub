@@ -126,7 +126,7 @@ export default function App() {
   const [categories, setCategories] = useStoredState<FinanceCategory[]>('fh_categories_v1', INITIAL_CATEGORIES);
   const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v2', INITIAL_TRANSACTIONS);
   const [checklists, setChecklists] = useStoredState<ChecklistItem[]>('fh_lists_v1', INITIAL_CHECKLISTS);
-  const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v1', INITIAL_MEMORIES);
+  const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v2', INITIAL_MEMORIES);
   const [medicines, setMedicines] = useStoredState<MedicineItem[]>('fh_meds_v2', INITIAL_MEDICINES);
   const [checkups, setCheckups] = useStoredState<CheckupItem[]>('fh_checkups_v1', INITIAL_CHECKUPS);
   const [reports, setReports] = useStoredState<MedicalReportItem[]>('fh_reports_v1', INITIAL_REPORTS);
@@ -862,7 +862,16 @@ export default function App() {
 
             {activeTab === 'memories' && (
               <motion.div key="memories" {...FAMILYHUB_MOTION.viewSlide}>
-                <MemoriesView memories={memories} lang={lang} onAddMemory={handleQuickMemory} />
+                <MemoriesView
+                  memories={memories}
+                  members={members}
+                  onSaveMemory={(item) =>
+                    setMemories((prev) =>
+                      prev.some((m) => m.id === item.id) ? prev.map((m) => (m.id === item.id ? item : m)) : [item, ...prev]
+                    )
+                  }
+                  onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+                />
               </motion.div>
             )}
 

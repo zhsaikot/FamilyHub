@@ -58,6 +58,8 @@ export interface MemoryItem {
   featured?: boolean;
   accent: string;
   memberKey: AvatarKey;
+  imageUrl?: string;
+  memberIds?: string[];
 }
 
 export interface MedicineSlot {
@@ -286,6 +288,7 @@ export const INITIAL_MEMORIES: MemoryItem[] = [
     featured: true,
     accent: '#0F5132',
     memberKey: 'ayaan',
+    memberIds: ['1', '2', '6'],
   },
   {
     id: 'm2',
@@ -297,6 +300,7 @@ export const INITIAL_MEMORIES: MemoryItem[] = [
     tag: 'Trips',
     accent: '#2ECC71',
     memberKey: 'ziaul',
+    memberIds: ['1', '2', '5', '6'],
   },
   {
     id: 'm3',
@@ -308,6 +312,7 @@ export const INITIAL_MEMORIES: MemoryItem[] = [
     tag: 'Eid 2026',
     accent: '#F59E0B',
     memberKey: 'ammu',
+    memberIds: ['1', '2', '3', '4', '5', '6'],
   },
 ];
 

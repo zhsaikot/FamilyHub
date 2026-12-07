@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Phone, Pill, Calendar, FileText, Plus, Pencil, Trash2, X, Upload, ExternalLink } from 'lucide-react';
-import { FamilyMember, MedicineItem, CheckupItem, MedicalReportItem } from '../data/familyData';
+import { FamilyMember, MedicineItem, MedicineSlot, CheckupItem, MedicalReportItem } from '../data/familyData';
 import { PortraitAvatar } from './PortraitAvatar';
 import { FAMILYHUB_MOTION } from '../motion/presets';
 
@@ -67,11 +67,17 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
   const [selectedId, setSelectedId] = useState(members[2]?.id || members[0]?.id || '1');
   const [tab, setTab] = useState<'meds' | 'checkups' | 'reports'>('meds');
 
+  const DEFAULT_SLOTS: MedicineSlot[] = [
+    { label: 'Morning', enabled: true, time: '08:30', dose: 1 },
+    { label: 'Afternoon', enabled: false, time: '14:00', dose: 1 },
+    { label: 'Night', enabled: true, time: '21:30', dose: 1 },
+  ];
+
   // Modals state
   const [medModal, setMedModal] = useState<{ open: boolean; item: MedicineItem | null }>({ open: false, item: null });
   const [medName, setMedName] = useState('');
   const [medNote, setMedNote] = useState('');
-  const [medTime, setMedTime] = useState('');
+  const [medSlots, setMedSlots] = useState<MedicineSlot[]>(DEFAULT_SLOTS);
 
   const [chkModal, setChkModal] = useState<{ open: boolean; item: CheckupItem | null }>({ open: false, item: null });
   const [chkTitle, setChkTitle] = useState('');
@@ -111,8 +117,21 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
   const openMedModal = (item: MedicineItem | null) => {
     setMedName(item?.name || '');
     setMedNote(item?.note || 'After Meal');
-    setMedTime('08:30');
+    setMedSlots(item?.slots ? item.slots.map((s) => ({ ...s })) : DEFAULT_SLOTS.map((s) => ({ ...s })));
     setMedModal({ open: true, item });
+  };
+
+  const applyPreset = (m: number, a: number, n: number) => {
+    setMedSlots((prev) => [
+      { ...prev[0], enabled: m > 0, dose: Math.max(1, m) },
+      { ...prev[1], enabled: a > 0, dose: Math.max(1, a) },
+      { ...prev[2], enabled: n > 0, dose: Math.max(1, n) },
+    ]);
+  };
+
+  const getPatternString = (slots?: MedicineSlot[]) => {
+    if (!slots || slots.length < 3) return '1 + 0 + 0';
+    return slots.map((s) => (s.enabled ? s.dose : 0)).join(' + ');
   };
 
   const openChkModal = (item: CheckupItem | null) => {
@@ -263,26 +282,44 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
               No daily medicines added for {member.name.split(' ')[0]} yet.
             </div>
           ) : (
-            memberMeds.map((med) => (
-              <div
-                key={med.id}
-                className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 flex items-center justify-between gap-2 emerald-card-shadow"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{med.name}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{med.note}</div>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-xs font-semibold shrink-0">
-                  {med.time}
-                </span>
-                <button
-                  onClick={() => openMedModal(med)}
-                  className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+            memberMeds.map((med) => {
+              const slots = med.slots || [{ label: 'Morning' as const, enabled: true, time: '08:30', dose: 1 }];
+              const activeSlots = slots.filter((s) => s.enabled);
+              return (
+                <div
+                  key={med.id}
+                  className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5 emerald-card-shadow space-y-2.5"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">{med.name}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#0F5132]/10 dark:bg-emerald-500/20 text-[#0F5132] dark:text-emerald-300 text-[10px] font-bold shrink-0 tabular-nums">
+                          {getPatternString(med.slots)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{med.note}</div>
+                    </div>
+                    <button
+                      onClick={() => openMedModal(med)}
+                      className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeSlots.map((s) => (
+                      <span
+                        key={s.label}
+                        className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-300 text-[11px] font-semibold tabular-nums"
+                      >
+                        {s.label} · {formatTime12(s.time)} ({s.dose}×)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       )}
@@ -381,21 +418,110 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({
                   id: medModal.item?.id || `med_${Date.now()}`,
                   memberId: member.id,
                   name: medName.trim(),
-                  note: medNote.trim() || 'Daily',
-                  time: formatTime12(medTime) || '08:00 AM',
+                  note: medNote.trim() || 'After Meal',
+                  slots: medSlots,
                 });
                 setMedModal({ open: false, item: null });
               }}
-              className="w-full max-w-sm rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3 shadow-2xl"
+              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[24px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 p-5 space-y-3.5 shadow-2xl"
             >
               <div className="flex justify-between items-center">
                 <h4 className="font-display text-sm font-bold">{medModal.item ? 'Edit Medicine' : `Add Medicine · ${member.name.split(' ')[0]}`}</h4>
                 <button type="button" onClick={() => setMedModal({ open: false, item: null })} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
               <input required value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name (e.g. Napa 500mg)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
-              <div className="grid grid-cols-2 gap-2">
-                <input value={medNote} onChange={(e) => setMedNote(e.target.value)} placeholder="Dosage note" className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
-                <input type="time" value={medTime} onChange={(e) => setMedTime(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+              <input value={medNote} onChange={(e) => setMedNote(e.target.value)} placeholder="Note (e.g. After Meal / Before Meal)" className="w-full px-3 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none" />
+
+              {/* Quick Schedule Presets */}
+              <div>
+                <label className="text-[11px] font-semibold text-slate-500 block mb-1.5">Quick Schedule Presets</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '1+0+1 (2×)', vals: [1, 0, 1] as const },
+                    { label: '1+1+1 (3×)', vals: [1, 1, 1] as const },
+                    { label: '1+0+0 (Morning)', vals: [1, 0, 0] as const },
+                    { label: '0+0+1 (Night)', vals: [0, 0, 1] as const },
+                    { label: '2+0+2', vals: [2, 0, 2] as const },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => applyPreset(p.vals[0], p.vals[1], p.vals[2])}
+                      className="px-2.5 py-1 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-[11px] font-semibold hover:border-[#2ECC71] cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3 Time Slots with Time Picker + Dose Count */}
+              <div className="space-y-2">
+                {medSlots.map((slot, idx) => (
+                  <div
+                    key={slot.label}
+                    className={`rounded-xl border p-2.5 flex items-center gap-2 transition-opacity ${
+                      slot.enabled
+                        ? 'bg-[#F6F8F7] dark:bg-[#0F1629] border-emerald-200 dark:border-emerald-500/30'
+                        : 'bg-slate-50 dark:bg-[#090D18] border-slate-200 dark:border-white/5 opacity-60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMedSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, enabled: !s.enabled } : s))
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer w-20 text-left ${
+                        slot.enabled ? 'bg-[#0F5132] text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {slot.label}
+                    </button>
+
+                    <input
+                      type="time"
+                      disabled={!slot.enabled}
+                      value={slot.time}
+                      onChange={(e) =>
+                        setMedSlots((prev) =>
+                          prev.map((s, i) => (i === idx ? { ...s, time: e.target.value } : s))
+                        )
+                      }
+                      className="flex-1 px-2 py-1.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 text-xs outline-none"
+                    />
+
+                    {/* Dose Count Stepper */}
+                    <div className="flex items-center gap-1 bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/10 rounded-lg px-1.5 py-1">
+                      <button
+                        type="button"
+                        disabled={!slot.enabled}
+                        onClick={() =>
+                          setMedSlots((prev) =>
+                            prev.map((s, i) => (i === idx ? { ...s, dose: Math.max(1, s.dose - 1) } : s))
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="text-xs font-bold w-8 text-center tabular-nums">{slot.dose}×</span>
+                      <button
+                        type="button"
+                        disabled={!slot.enabled}
+                        onClick={() =>
+                          setMedSlots((prev) =>
+                            prev.map((s, i) => (i === idx ? { ...s, dose: Math.min(10, s.dose + 1) } : s))
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-bold cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
               <div className="flex gap-2 pt-1">
                 {medModal.item && (

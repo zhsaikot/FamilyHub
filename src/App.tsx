@@ -127,7 +127,7 @@ export default function App() {
   const [transactions, setTransactions] = useStoredState<Transaction[]>('fh_tx_v2', INITIAL_TRANSACTIONS);
   const [checklists, setChecklists] = useStoredState<ChecklistItem[]>('fh_lists_v1', INITIAL_CHECKLISTS);
   const [memories, setMemories] = useStoredState<MemoryItem[]>('fh_memories_v1', INITIAL_MEMORIES);
-  const [medicines, setMedicines] = useStoredState<MedicineItem[]>('fh_meds_v1', INITIAL_MEDICINES);
+  const [medicines, setMedicines] = useStoredState<MedicineItem[]>('fh_meds_v2', INITIAL_MEDICINES);
   const [checkups, setCheckups] = useStoredState<CheckupItem[]>('fh_checkups_v1', INITIAL_CHECKUPS);
   const [reports, setReports] = useStoredState<MedicalReportItem[]>('fh_reports_v1', INITIAL_REPORTS);
 

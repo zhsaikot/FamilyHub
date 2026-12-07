@@ -60,12 +60,20 @@ export interface MemoryItem {
   memberKey: AvatarKey;
 }
 
+export interface MedicineSlot {
+  label: 'Morning' | 'Afternoon' | 'Night';
+  enabled: boolean;
+  time: string; // HH:mm
+  dose: number; // 1, 2, 3...
+}
+
 export interface MedicineItem {
   id: string;
   memberId: string;
   name: string;
   note: string;
-  time: string;
+  slots?: MedicineSlot[];
+  time?: string; // legacy fallback
 }
 
 export interface CheckupItem {
@@ -304,10 +312,50 @@ export const INITIAL_MEMORIES: MemoryItem[] = [
 ];
 
 export const INITIAL_MEDICINES: MedicineItem[] = [
-  { id: 'med1', memberId: '3', name: 'Amlodipine 5mg', note: 'After Breakfast', time: '08:30 AM' },
-  { id: 'med2', memberId: '3', name: 'Atorvastatin 10mg', note: 'Before Sleep', time: '10:30 PM' },
-  { id: 'med3', memberId: '3', name: 'Metformin 500mg', note: 'After Dinner', time: '09:00 PM' },
-  { id: 'med4', memberId: '4', name: 'Calcium + Vitamin D3', note: 'After Lunch', time: '02:00 PM' },
+  {
+    id: 'med1',
+    memberId: '3',
+    name: 'Amlodipine 5mg',
+    note: 'After Meal',
+    slots: [
+      { label: 'Morning', enabled: true, time: '08:30', dose: 1 },
+      { label: 'Afternoon', enabled: false, time: '14:00', dose: 1 },
+      { label: 'Night', enabled: false, time: '22:00', dose: 1 },
+    ],
+  },
+  {
+    id: 'med2',
+    memberId: '3',
+    name: 'Metformin 500mg',
+    note: 'After Meal',
+    slots: [
+      { label: 'Morning', enabled: true, time: '08:30', dose: 1 },
+      { label: 'Afternoon', enabled: false, time: '14:00', dose: 1 },
+      { label: 'Night', enabled: true, time: '21:30', dose: 1 },
+    ],
+  },
+  {
+    id: 'med3',
+    memberId: '3',
+    name: 'Napa Extra',
+    note: 'If Fever / Pain',
+    slots: [
+      { label: 'Morning', enabled: true, time: '08:00', dose: 2 },
+      { label: 'Afternoon', enabled: true, time: '14:00', dose: 2 },
+      { label: 'Night', enabled: true, time: '22:00', dose: 2 },
+    ],
+  },
+  {
+    id: 'med4',
+    memberId: '4',
+    name: 'Calcium + Vitamin D3',
+    note: 'After Lunch',
+    slots: [
+      { label: 'Morning', enabled: false, time: '08:30', dose: 1 },
+      { label: 'Afternoon', enabled: true, time: '14:00', dose: 1 },
+      { label: 'Night', enabled: false, time: '22:00', dose: 1 },
+    ],
+  },
 ];
 
 export const INITIAL_CHECKUPS: CheckupItem[] = [

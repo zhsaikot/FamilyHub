@@ -43,7 +43,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({
     const s = members.find((m) => /^self$/i.test(m.relation)) || members[0];
     const sp = members.filter((m) => /wife|husband|spouse/i.test(m.relation));
     const sb = members.filter((m) => /brother|sister|sibling/i.test(m.relation));
-    const ch = members.filter((m) => /son|daughter|child/i.test(m.relation));
+    const ch = members.filter((m) => /son|daughter|child|nephew|niece/i.test(m.relation));
     const ot = members.filter(
       (m) =>
         m.id !== s?.id &&
@@ -132,19 +132,20 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({
       }
 
       const gen3 = [...children, ...others];
-      if (selfNode && gen3.length > 0) {
-        const sBox = getCenter(selfNode.id);
-        if (sBox) {
-          for (const ch of gen3) {
-            const cBox = getCenter(ch.id);
-            if (!cBox) continue;
-            const midY = (sBox.bottom + cBox.top) / 2;
-            nextEdges.push({
-              id: `${selfNode.id}->${ch.id}`,
-              d: `M ${sBox.cx} ${sBox.bottom} C ${sBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
-              active: selectedId === selfNode.id || selectedId === ch.id,
-            });
-          }
+      if (gen3.length > 0) {
+        for (const ch of gen3) {
+          const cBox = getCenter(ch.id);
+          if (!cBox) continue;
+          const parentSource = (ch.parentId && members.find((m) => m.id === ch.parentId)) || selfNode;
+          if (!parentSource) continue;
+          const pBox = getCenter(parentSource.id);
+          if (!pBox) continue;
+          const midY = (pBox.bottom + cBox.top) / 2;
+          nextEdges.push({
+            id: `${parentSource.id}->${ch.id}`,
+            d: `M ${pBox.cx} ${pBox.bottom} C ${pBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
+            active: selectedId === parentSource.id || selectedId === ch.id,
+          });
         }
       }
 

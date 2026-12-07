@@ -36,6 +36,18 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([arr], { type: mime });
 }
 
+export function normalizeStoragePath(val?: string | null): string | undefined {
+  if (!val) return undefined;
+  if (val.startsWith(STORAGE_PREFIX)) return val;
+  const marker = `/storage/v1/object/sign/${BUCKET}/`;
+  const idx = val.indexOf(marker);
+  if (idx !== -1) {
+    const rest = val.slice(idx + marker.length).split('?')[0];
+    return `${STORAGE_PREFIX}${decodeURIComponent(rest)}`;
+  }
+  return val;
+}
+
 export async function uploadDataUrlToVault(
   householdId: string,
   folder: 'avatars' | 'memories' | 'reports',
@@ -44,7 +56,7 @@ export async function uploadDataUrlToVault(
 ): Promise<{ rawPath?: string; displayUrl?: string }> {
   if (!dataUrlOrUrl) return {};
   if (!dataUrlOrUrl.startsWith('data:')) {
-    return { rawPath: dataUrlOrUrl, displayUrl: dataUrlOrUrl };
+    return { rawPath: normalizeStoragePath(dataUrlOrUrl), displayUrl: dataUrlOrUrl };
   }
   const blob = dataUrlToBlob(dataUrlOrUrl);
   const ext = blob.type.includes('pdf') ? 'pdf' : blob.type.includes('png') ? 'png' : 'jpg';
@@ -219,6 +231,7 @@ export async function fetchHouseholdBundle(hid: string) {
       name: r.name,
       bnName: r.name,
       relation: r.relation,
+      parentId: r.parent_id || undefined,
       birthday: r.birthday,
       occupation: r.occupation,
       location: r.location,

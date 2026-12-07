@@ -6,6 +6,7 @@ import { AvatarKey, PortraitAvatar } from './PortraitAvatar';
 
 interface MemberModalProps {
   member: FamilyMember | null;
+  members: FamilyMember[];
   onClose: () => void;
   onSave: (member: FamilyMember) => void;
   onDelete?: (id: string) => void;
@@ -39,9 +40,10 @@ function resizeImageToDataUrl(file: File, maxDim = 256): Promise<string> {
   });
 }
 
-export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSave, onDelete }) => {
+export const MemberModal: React.FC<MemberModalProps> = ({ member, members, onClose, onSave, onDelete }) => {
   const [name, setName] = useState(member?.name || '');
   const [relation, setRelation] = useState(member?.relation || 'Member');
+  const [parentId, setParentId] = useState(member?.parentId || '');
   const [birthday, setBirthday] = useState(member?.birthday || '1998-01-01');
   const [bloodGroup, setBloodGroup] = useState(member?.bloodGroup || 'O+');
   const [occupation, setOccupation] = useState(member?.occupation || '');
@@ -74,6 +76,7 @@ export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSav
       name: name.trim(),
       bnName: name.trim(),
       relation: relation.trim() || 'Member',
+      parentId: parentId || undefined,
       birthday,
       bloodGroup,
       occupation: occupation.trim() || 'Family Member',
@@ -245,6 +248,24 @@ export const MemberModal: React.FC<MemberModalProps> = ({ member, onClose, onSav
               className="mt-1 w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="text-[11px] font-semibold text-slate-500">Child Of / Parent in Family Tree (optional)</label>
+          <select
+            value={parentId}
+            onChange={(e) => setParentId(e.target.value)}
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs outline-none"
+          >
+            <option value="">Auto (based on relation)</option>
+            {members
+              .filter((m) => m.id !== member?.id)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.relation})
+                </option>
+              ))}
+          </select>
         </div>
 
         <div>

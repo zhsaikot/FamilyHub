@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
-import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault, logHouseholdActivity } from './lib/supabaseSync';
+import { ensureHouseholdAndSeed, fetchHouseholdBundle, uploadDataUrlToVault, logHouseholdActivity, normalizeStoragePath } from './lib/supabaseSync';
 import { AuthScreen } from './components/AuthScreen';
 import {
   FAMILY_MEMBERS,
@@ -332,7 +332,7 @@ export default function App() {
     setMemberModalOpen(false);
     setEditingMember(null);
     let finalPhotoDisplay = saved.photoUrl;
-    let dbPhoto = saved.photoUrl;
+    let dbPhoto = normalizeStoragePath(saved.photoUrl);
     if (householdId && saved.photoUrl?.startsWith('data:')) {
       const uploaded = await uploadDataUrlToVault(householdId, 'avatars', saved.photoUrl, saved.name);
       dbPhoto = uploaded.rawPath;
@@ -361,6 +361,7 @@ export default function App() {
         avatar_key: saved.key,
         name: saved.name,
         relation: saved.relation,
+        parent_id: saved.parentId || null,
         birthday: saved.birthday,
         occupation: saved.occupation,
         location: saved.location,
@@ -1340,7 +1341,7 @@ export default function App() {
                   members={members}
                   onSaveMemory={async (item) => {
                     let displayUrl = item.imageUrl;
-                    let dbUrl = item.imageUrl;
+                    let dbUrl = normalizeStoragePath(item.imageUrl);
                     if (householdId && item.imageUrl?.startsWith('data:')) {
                       const up = await uploadDataUrlToVault(householdId, 'memories', item.imageUrl, item.title);
                       dbUrl = up.rawPath;
@@ -1507,7 +1508,7 @@ export default function App() {
                   }}
                   onSaveReport={async (item) => {
                     let displayUrl = item.fileDataUrl;
-                    let dbUrl = item.fileDataUrl;
+                    let dbUrl = normalizeStoragePath(item.fileDataUrl);
                     if (householdId && item.fileDataUrl?.startsWith('data:')) {
                       const up = await uploadDataUrlToVault(householdId, 'reports', item.fileDataUrl, item.fileName || item.title);
                       dbUrl = up.rawPath;
@@ -1822,6 +1823,7 @@ export default function App() {
         {memberModalOpen && (
           <MemberModal
             member={editingMember}
+            members={members}
             onClose={() => {
               setMemberModalOpen(false);
               setEditingMember(null);

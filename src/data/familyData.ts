@@ -6,6 +6,7 @@ export interface FamilyMember {
   name: string;
   bnName: string;
   relation: string;
+  parentId?: string;
   birthday: string; // YYYY-MM-DD
   occupation: string;
   location: string;

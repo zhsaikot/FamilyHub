@@ -47,6 +47,7 @@ import { MemoriesView } from './components/MemoriesView';
 import { MedicalVaultView } from './components/MedicalVaultView';
 import { MemberModal } from './components/MemberModal';
 import { HouseholdModal } from './components/HouseholdModal';
+import { ChecklistModal } from './components/ChecklistModal';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
 type NavTab = 'home' | 'family' | 'finance' | 'memories' | 'medical' | 'lists';
@@ -127,6 +128,7 @@ export default function App() {
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
+  const [editingChecklistItem, setEditingChecklistItem] = useState<ChecklistItem | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -397,7 +399,7 @@ export default function App() {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0 pb-28 lg:pb-10">
         {/* Mobile Emerald Header */}
-        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-10 relative overflow-hidden">
+        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-9 relative overflow-hidden">
           <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#2ECC71]/20 blur-2xl pointer-events-none" />
           <div className="flex items-center justify-between gap-3 relative z-10">
             <div className="min-w-0 flex-1">
@@ -461,7 +463,7 @@ export default function App() {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 -mt-5 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-6 lg:pt-2 max-w-6xl w-full mx-auto">
+        <main className="flex-1 -mt-4 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-7 lg:pt-2 max-w-6xl w-full mx-auto">
           <AnimatePresence mode="wait">
             {activeTab === 'home' && (
               <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
@@ -773,32 +775,44 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {sortedChecklists.map((item) => (
                     <motion.div
                       layout
                       key={item.id}
-                      onClick={() => toggleCheck(item.id)}
-                      className={`flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 cursor-pointer emerald-card-shadow transition-opacity ${
+                      className={`flex items-center gap-3 p-3.5 rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 emerald-card-shadow transition-opacity ${
                         item.done ? 'opacity-50' : ''
                       }`}
                     >
-                      <div
-                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
+                      <button
+                        type="button"
+                        onClick={() => toggleCheck(item.id)}
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold shrink-0 cursor-pointer ${
                           item.done ? 'bg-[#2ECC71] border-[#2ECC71] text-white' : 'border-slate-400'
                         }`}
                       >
                         {item.done ? '✓' : ''}
-                      </div>
-                      <div className="flex-1 min-w-0">
+                      </button>
+                      <div
+                        onClick={() => toggleCheck(item.id)}
+                        className="flex-1 min-w-0 cursor-pointer"
+                      >
                         <div className={`text-sm font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
                           {item.title}
                         </div>
                         <div className="text-[11px] text-slate-500">{item.category}</div>
                       </div>
-                      <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400">
+                      <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
                         {formatBDT(item.price)}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingChecklistItem(item)}
+                        className="w-7 h-7 rounded-full bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-300 shrink-0 cursor-pointer"
+                        title="Edit Checklist Item"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                     </motion.div>
                   ))}
                 </div>
@@ -832,7 +846,8 @@ export default function App() {
         </main>
       </div>
 
-      {/* MOBILE MORPHING + FAB */}
+      {/* MOBILE MORPHING + FAB (hidden on Checklists so it never overlaps Add button) */}
+      {activeTab !== 'lists' && (
       <div className="lg:hidden fixed right-4 bottom-24 z-40 flex flex-col items-end gap-2">
         <AnimatePresence>
           {fabOpen && (
@@ -874,6 +889,7 @@ export default function App() {
           <Plus className="w-6 h-6" />
         </motion.button>
       </div>
+      )}
 
       {/* MOBILE FLOATING BOTTOM DOCK */}
       <nav className="lg:hidden fixed left-4 right-4 bottom-4 h-16 rounded-[28px] bg-white/95 dark:bg-[#0F1629]/85 backdrop-blur-xl border border-slate-200 dark:border-white/10 shadow-2xl grid grid-cols-5 p-1.5 z-40">
@@ -982,6 +998,21 @@ export default function App() {
             onSave={(info) => {
               setHousehold(info);
               setHouseholdModalOpen(false);
+            }}
+          />
+        )}
+
+        {editingChecklistItem && (
+          <ChecklistModal
+            item={editingChecklistItem}
+            onClose={() => setEditingChecklistItem(null)}
+            onSave={(updated) => {
+              setChecklists((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+              setEditingChecklistItem(null);
+            }}
+            onDelete={(id) => {
+              setChecklists((prev) => prev.filter((c) => c.id !== id));
+              setEditingChecklistItem(null);
             }}
           />
         )}

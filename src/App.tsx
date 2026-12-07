@@ -94,6 +94,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [locked, setLocked] = useState<boolean>(() => {
     try {
@@ -192,23 +193,36 @@ export default function App() {
 
     (async () => {
       setDataLoading(true);
+      setSyncError(null);
       try {
         const hid = await ensureHouseholdAndSeed(session.user);
         if (cancelled) return;
         setHouseholdId(hid);
         await loadCloudData(hid);
 
-        channel = supabase
-          .channel(`fh-realtime-${hid}`)
-          .on('postgres_changes', { event: '*', schema: 'public', filter: `household_id=eq.${hid}` }, () => {
+        const ch = supabase.channel(`fh-realtime-${hid}`);
+        const tables = [
+          'family_members',
+          'finance_categories',
+          'transactions',
+          'checklists',
+          'memories',
+          'medicines',
+          'checkups',
+          'medical_reports',
+        ];
+        tables.forEach((table) => {
+          ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${hid}` }, () => {
             loadCloudData(hid);
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${hid}` }, () => {
-            loadCloudData(hid);
-          })
-          .subscribe();
-      } catch (err) {
+          });
+        });
+        ch.on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${hid}` }, () => {
+          loadCloudData(hid);
+        });
+        channel = ch.subscribe();
+      } catch (err: unknown) {
         console.error('Supabase sync error:', err);
+        if (!cancelled) setSyncError(err instanceof Error ? err.message : 'Cloud sync failed');
       } finally {
         if (!cancelled) setDataLoading(false);
       }
@@ -671,6 +685,11 @@ export default function App() {
           {dataLoading && (
             <div className="mb-3 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5">
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing with Supabase...
+            </div>
+          )}
+          {syncError && (
+            <div className="mb-3 px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-semibold">
+              Sync Error: {syncError}
             </div>
           )}
           <AnimatePresence mode="wait">

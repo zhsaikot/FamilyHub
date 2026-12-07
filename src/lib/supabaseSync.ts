@@ -75,15 +75,12 @@ export async function ensureHouseholdAndSeed(user: User): Promise<string> {
     return existingHouseholds[0].id as string;
   }
 
-  // 2. Create first household for this user
-  const { data: created, error: hErr } = await supabase
+  // 2. Create first household for this user (client-generated UUID avoids INSERT...RETURNING RLS snapshot issue)
+  const hid = crypto.randomUUID();
+  const { error: hErr } = await supabase
     .from('households')
-    .insert({ name: INITIAL_HOUSEHOLD.name, location: INITIAL_HOUSEHOLD.location, owner_id: user.id })
-    .select('id')
-    .single();
-  if (hErr || !created) throw hErr || new Error('Could not create household');
-
-  const hid = created.id as string;
+    .insert({ id: hid, name: INITIAL_HOUSEHOLD.name, location: INITIAL_HOUSEHOLD.location, owner_id: user.id });
+  if (hErr) throw hErr;
 
   // 3. Seed members & capture oldId -> newUuid map
   const idMap: Record<string, string> = {};

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ZoomIn, ZoomOut, Maximize2, Phone, HeartPulse, MapPin, X, Pencil } from 'lucide-react';
 import { FamilyMember, Transaction, calculateAge, formatBDT, getMemberFinanceStats } from '../data/familyData';
@@ -12,110 +12,320 @@ interface FamilyTreeViewProps {
   onEditMember: (member: FamilyMember) => void;
 }
 
-export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, transactions, onOpenMedical, onEditMember }) => {
+interface EdgePath {
+  id: string;
+  d: string;
+  active: boolean;
+  dashed?: boolean;
+}
+
+export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({
+  members,
+  transactions,
+  onOpenMedical,
+  onEditMember,
+}) => {
   const [scale, setScale] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(members[0]?.id || null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [selectedId, setSelectedId] = useState<string | null>(
+    members.find((m) => /self/i.test(m.relation))?.id || members[0]?.id || null
+  );
+  const [edges, setEdges] = useState<EdgePath[]>([]);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const selected = members.find((m) => m.id === selectedId) || null;
 
-  const parents = members.filter((m) => /father|mother/i.test(m.relation));
-  const selfNode = members.find((m) => /self/i.test(m.relation)) || members[0];
+  // Categorize generations cleanly
+  const parents = members.filter((m) => /father|mother|parent/i.test(m.relation));
+  const selfNode = members.find((m) => /^self$/i.test(m.relation)) || members[0];
+  const spouses = members.filter((m) => /wife|husband|spouse/i.test(m.relation));
+  const siblings = members.filter((m) => /brother|sister|sibling/i.test(m.relation));
+  const children = members.filter((m) => /son|daughter|child/i.test(m.relation));
   const others = members.filter(
-    (m) => m.id !== selfNode?.id && !parents.some((p) => p.id === m.id)
+    (m) =>
+      m.id !== selfNode?.id &&
+      !parents.some((p) => p.id === m.id) &&
+      !spouses.some((s) => s.id === m.id) &&
+      !siblings.some((sb) => sb.id === m.id) &&
+      !children.some((c) => c.id === m.id)
   );
 
-  const TreeNode = ({ member, highlight = false }: { member: FamilyMember; highlight?: boolean }) => (
-    <motion.button
-      whileTap={FAMILYHUB_MOTION.pressTap}
-      onClick={() => setSelectedId(member.id)}
-      className={`flex flex-col items-center p-2.5 rounded-2xl border transition-all cursor-pointer min-w-[116px] ${
-        highlight
-          ? 'bg-[#0F5132] dark:bg-emerald-500/20 border-[#0F5132] dark:border-emerald-400 text-white shadow-lg shadow-emerald-900/20'
-          : 'bg-white dark:bg-[#0F1629] border-slate-200 dark:border-white/10 text-slate-900 dark:text-slate-100 emerald-card-shadow'
-      }`}
-    >
-      <div className="-mt-6 mb-1.5 bg-white dark:bg-[#05070E] rounded-full p-0.5">
-        <PortraitAvatar memberKey={member.key} photoUrl={member.photoUrl} size={38} ringColor={member.ringColor} />
-      </div>
-      <span className="font-display text-xs font-bold leading-tight">{member.name}</span>
-      <span className={`text-[10px] mt-0.5 ${highlight ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
-        {member.relation} · {calculateAge(member.birthday)}y
-      </span>
-    </motion.button>
-  );
+  const computeEdges = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const getCenter = (id: string) => {
+      const el = nodeRefs.current[id];
+      if (!el) return null;
+      // Use offsetLeft/offsetTop relative to stage so CSS transform scale doesn't skew coordinates
+      let x = 0;
+      let y = 0;
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== stage) {
+        x += cur.offsetLeft;
+        y += cur.offsetTop;
+        cur = cur.offsetParent as HTMLElement | null;
+      }
+      return {
+        cx: x + el.offsetWidth / 2,
+        top: y,
+        bottom: y + el.offsetHeight,
+        left: x,
+        right: x + el.offsetWidth,
+        cy: y + el.offsetHeight / 2,
+      };
+    };
+
+    const nextEdges: EdgePath[] = [];
+
+    // Connect Parents -> Self & Siblings
+    const gen2FromParents = [selfNode, ...siblings].filter(Boolean) as FamilyMember[];
+    if (parents.length > 0 && gen2FromParents.length > 0) {
+      // Marriage link between parents if 2
+      if (parents.length >= 2) {
+        const p1 = getCenter(parents[0].id);
+        const p2 = getCenter(parents[1].id);
+        if (p1 && p2) {
+          nextEdges.push({
+            id: `couple-${parents[0].id}-${parents[1].id}`,
+            d: `M ${p1.right} ${p1.cy} L ${p2.left} ${p2.cy}`,
+            active: selectedId === parents[0].id || selectedId === parents[1].id,
+            dashed: true,
+          });
+        }
+      }
+
+      for (const p of parents) {
+        const pBox = getCenter(p.id);
+        if (!pBox) continue;
+        for (const child of gen2FromParents) {
+          const cBox = getCenter(child.id);
+          if (!cBox) continue;
+          const midY = (pBox.bottom + cBox.top) / 2;
+          nextEdges.push({
+            id: `${p.id}->${child.id}`,
+            d: `M ${pBox.cx} ${pBox.bottom} C ${pBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
+            active: selectedId === p.id || selectedId === child.id,
+          });
+        }
+      }
+    }
+
+    // Connect Self <-> Spouse
+    if (selfNode && spouses.length > 0) {
+      const sBox = getCenter(selfNode.id);
+      for (const sp of spouses) {
+        const spBox = getCenter(sp.id);
+        if (sBox && spBox) {
+          const leftBox = sBox.cx < spBox.cx ? sBox : spBox;
+          const rightBox = sBox.cx < spBox.cx ? spBox : sBox;
+          nextEdges.push({
+            id: `spouse-${selfNode.id}-${sp.id}`,
+            d: `M ${leftBox.right} ${leftBox.cy} L ${rightBox.left} ${rightBox.cy}`,
+            active: selectedId === selfNode.id || selectedId === sp.id,
+            dashed: true,
+          });
+        }
+      }
+    }
+
+    // Connect Self / Spouse -> Children + Others
+    const gen3 = [...children, ...others];
+    if (selfNode && gen3.length > 0) {
+      const sBox = getCenter(selfNode.id);
+      if (sBox) {
+        for (const ch of gen3) {
+          const cBox = getCenter(ch.id);
+          if (!cBox) continue;
+          const midY = (sBox.bottom + cBox.top) / 2;
+          nextEdges.push({
+            id: `${selfNode.id}->${ch.id}`,
+            d: `M ${sBox.cx} ${sBox.bottom} C ${sBox.cx} ${midY}, ${cBox.cx} ${midY}, ${cBox.cx} ${cBox.top}`,
+            active: selectedId === selfNode.id || selectedId === ch.id,
+          });
+        }
+      }
+    }
+
+    setEdges(nextEdges);
+  }, [members, parents, selfNode, spouses, siblings, children, others, selectedId]);
+
+  useLayoutEffect(() => {
+    computeEdges();
+    const ro = new ResizeObserver(() => computeEdges());
+    if (stageRef.current) ro.observe(stageRef.current);
+    return () => ro.disconnect();
+  }, [computeEdges]);
+
+  const handleZoom = (delta: number) => {
+    setScale((s) => Number(Math.min(1.8, Math.max(0.55, s + delta)).toFixed(2)));
+  };
+
+  const handleReset = () => {
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const TreeNode = ({ member, highlight = false }: { member: FamilyMember; highlight?: boolean }) => {
+    const isSelected = selectedId === member.id;
+    return (
+      <motion.button
+        ref={(el) => {
+          nodeRefs.current[member.id] = el;
+        }}
+        whileHover={{ y: -2 }}
+        whileTap={FAMILYHUB_MOTION.pressTap}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSelectedId(member.id);
+        }}
+        className={`relative flex flex-col items-center px-3.5 py-2.5 rounded-2xl border transition-all cursor-pointer min-w-[118px] ${
+          highlight || isSelected
+            ? 'bg-[#0F5132] dark:bg-emerald-600/30 border-[#2ECC71] text-white shadow-lg shadow-emerald-900/25'
+            : 'bg-white dark:bg-[#0F1629] border-slate-200 dark:border-white/10 text-slate-900 dark:text-slate-100 emerald-card-shadow'
+        }`}
+      >
+        <div className="-mt-6 mb-1.5 bg-white dark:bg-[#05070E] rounded-full p-0.5 shadow-sm">
+          <PortraitAvatar memberKey={member.key} photoUrl={member.photoUrl} size={38} ringColor={member.ringColor} />
+        </div>
+        <span className="font-display text-xs font-bold leading-tight whitespace-nowrap">{member.name}</span>
+        <span
+          className={`text-[10px] mt-0.5 whitespace-nowrap ${
+            highlight || isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          {member.relation} · {calculateAge(member.birthday)}y
+        </span>
+      </motion.button>
+    );
+  };
 
   return (
     <div className="relative">
       <div
-        className="relative min-h-[430px] rounded-[24px] bg-white dark:bg-[#090D18] border border-slate-200 dark:border-white/10 overflow-hidden emerald-card-shadow"
+        onWheel={(e) => {
+          if (e.ctrlKey || Math.abs(e.deltaY) > 0) {
+            e.preventDefault();
+            handleZoom(e.deltaY < 0 ? 0.1 : -0.1);
+          }
+        }}
+        className="relative h-[460px] rounded-[24px] bg-white dark:bg-[#090D18] border border-slate-200 dark:border-white/10 overflow-hidden emerald-card-shadow select-none"
         style={{
           backgroundImage: 'radial-gradient(rgba(100,116,139,0.22) 1px, transparent 1px)',
           backgroundSize: '18px 18px',
         }}
       >
+        {/* Top-left hint + zoom percentage */}
+        <div className="absolute left-3.5 top-3.5 z-20 px-2.5 py-1 rounded-full bg-white/90 dark:bg-[#0F1629]/90 border border-slate-200 dark:border-white/10 text-[10px] font-semibold text-slate-500 dark:text-slate-300 backdrop-blur-sm">
+          Drag to pan · {Math.round(scale * 100)}%
+        </div>
+
+        {/* Pan & Zoom Stage */}
         <motion.div
-          animate={{ scale }}
+          drag
+          dragMomentum={false}
+          onDragEnd={(_e, info) => setPan((p) => ({ x: p.x + info.offset.x, y: p.y + info.offset.y }))}
+          animate={{ scale, x: pan.x, y: pan.y }}
           transition={FAMILYHUB_MOTION.tactileSpring}
-          className="w-full h-full flex flex-col items-center justify-center gap-10 p-6 origin-center"
+          className="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing origin-center"
         >
-          {parents.length > 0 && (
-            <div className="flex flex-wrap justify-center items-center gap-5 relative z-10">
-              {parents.map((p) => (
-                <TreeNode key={p.id} member={p} />
+          <div ref={stageRef} className="relative flex flex-col items-center justify-center gap-12 px-8 py-10">
+            {/* Dynamic SVG Connectors inside the exact same coordinate space */}
+            <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
+              {edges.map((edge) => (
+                <motion.path
+                  key={edge.id}
+                  d={edge.d}
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{
+                    pathLength: 1,
+                    opacity: edge.active ? 1 : 0.45,
+                  }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                  stroke={edge.active ? '#2ECC71' : '#64748B'}
+                  strokeWidth={edge.active ? 2.5 : 1.75}
+                  strokeDasharray={edge.dashed ? '5 4' : undefined}
+                  strokeLinecap="round"
+                  fill="none"
+                />
               ))}
-            </div>
-          )}
+            </svg>
 
-          {selfNode && (
-            <div className="relative z-10">
-              <TreeNode member={selfNode} highlight />
-            </div>
-          )}
+            {/* Generation 1: Parents */}
+            {parents.length > 0 && (
+              <div className="flex items-center justify-center gap-8 relative z-10">
+                {parents.map((p) => (
+                  <TreeNode key={p.id} member={p} />
+                ))}
+              </div>
+            )}
 
-          {others.length > 0 && (
-            <div className="flex flex-wrap justify-center items-center gap-5 relative z-10">
-              {others.map((o) => (
-                <TreeNode key={o.id} member={o} />
-              ))}
-            </div>
-          )}
+            {/* Generation 2: Self + Spouse + Siblings */}
+            {(selfNode || spouses.length > 0 || siblings.length > 0) && (
+              <div className="flex items-center justify-center gap-6 relative z-10">
+                {selfNode && <TreeNode member={selfNode} highlight />}
+                {spouses.map((sp) => (
+                  <TreeNode key={sp.id} member={sp} />
+                ))}
+                {siblings.map((sb) => (
+                  <TreeNode key={sb.id} member={sb} />
+                ))}
+              </div>
+            )}
+
+            {/* Generation 3: Children + Others */}
+            {(children.length > 0 || others.length > 0) && (
+              <div className="flex items-center justify-center gap-8 relative z-10">
+                {[...children, ...others].map((c) => (
+                  <TreeNode key={c.id} member={c} />
+                ))}
+              </div>
+            )}
+          </div>
         </motion.div>
 
-        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 430" preserveAspectRatio="none">
-          <path d="M 115 110 C 115 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
-          <path d="M 245 110 C 245 155, 180 155, 180 195" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
-          <path d="M 180 245 C 180 285, 115 285, 115 320" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
-          <path d="M 180 245 C 180 285, 245 285, 245 320" stroke="#2ECC71" strokeWidth="2" strokeOpacity="0.55" fill="none" />
-        </svg>
-
-        <div className="absolute right-3 bottom-3 flex flex-col gap-1.5 z-20">
-          <button
-            onClick={() => setScale((s) => Math.min(1.35, s + 0.12))}
-            className="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#0F1629]/90 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-sm cursor-pointer"
+        {/* Working Zoom Controls */}
+        <div className="absolute right-3.5 bottom-3.5 flex flex-col gap-1.5 z-20">
+          <motion.button
+            whileTap={{ scale: 0.92 }}
+            type="button"
+            onClick={() => handleZoom(0.15)}
+            className="w-9 h-9 rounded-xl bg-white/95 dark:bg-[#0F1629]/95 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-md cursor-pointer hover:border-[#2ECC71]"
+            title="Zoom In"
           >
             <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setScale((s) => Math.max(0.75, s - 0.12))}
-            className="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#0F1629]/90 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-sm cursor-pointer"
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.92 }}
+            type="button"
+            onClick={() => handleZoom(-0.15)}
+            className="w-9 h-9 rounded-xl bg-white/95 dark:bg-[#0F1629]/95 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-md cursor-pointer hover:border-[#2ECC71]"
+            title="Zoom Out"
           >
             <ZoomOut className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setScale(1)}
-            className="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#0F1629]/90 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-sm cursor-pointer"
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.92 }}
+            type="button"
+            onClick={handleReset}
+            className="w-9 h-9 rounded-xl bg-white/95 dark:bg-[#0F1629]/95 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-200 shadow-md cursor-pointer hover:border-[#2ECC71]"
+            title="Reset / Fit"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-          </button>
+          </motion.button>
         </div>
       </div>
 
+      {/* Profile Preview Bottom Sheet */}
       <AnimatePresence>
         {selected && (
           <motion.div
-            initial={{ y: 24, opacity: 0 }}
+            key={selected.id}
+            initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 24, opacity: 0 }}
+            exit={{ y: 20, opacity: 0 }}
             transition={FAMILYHUB_MOTION.bottomSheet}
             className="mt-4 rounded-[24px] bg-white dark:bg-[#111827]/90 border border-slate-200 dark:border-white/10 p-5 emerald-card-shadow"
           >

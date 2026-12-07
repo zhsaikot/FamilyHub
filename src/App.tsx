@@ -71,7 +71,29 @@ function useStoredState<T>(key: string, initial: T): [T, React.Dispatch<React.Se
 }
 
 export default function App() {
-  const [locked, setLocked] = useState(true);
+  const [locked, setLocked] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('fh_unlocked_v1') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+  const unlockApp = () => {
+    try {
+      localStorage.setItem('fh_unlocked_v1', 'true');
+    } catch {
+      // ignore
+    }
+    setLocked(false);
+  };
+  const lockApp = () => {
+    try {
+      localStorage.removeItem('fh_unlocked_v1');
+    } catch {
+      // ignore
+    }
+    setLocked(true);
+  };
   const [darkMode, setDarkMode] = useState(false);
   const lang = 'en' as const;
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -200,7 +222,7 @@ export default function App() {
   };
 
   if (locked) {
-    return <PinLockScreen lang={lang} onUnlock={() => setLocked(false)} />;
+    return <PinLockScreen lang={lang} onUnlock={unlockApp} />;
   }
 
   const dockItems: Array<{ id: NavTab; label: string; icon: React.ElementType }> = [
@@ -356,7 +378,7 @@ export default function App() {
           </button>
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => setLocked(true)}
+              onClick={lockApp}
               className="py-1.5 rounded-lg bg-white/15 hover:bg-white/20 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
             >
               <Lock className="w-3 h-3" /> Lock

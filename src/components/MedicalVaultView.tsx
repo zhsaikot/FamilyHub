@@ -32,6 +32,7 @@ export const MedicalVaultView: React.FC<MedicalVaultViewProps> = ({ members }) =
             >
               <PortraitAvatar
                 memberKey={m.key}
+                photoUrl={m.photoUrl}
                 size={48}
                 ringColor={active ? '#0F5132' : '#CBD5E1'}
               />

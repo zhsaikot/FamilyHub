@@ -34,7 +34,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, onOpenM
       }`}
     >
       <div className="-mt-6 mb-1.5 bg-white dark:bg-[#05070E] rounded-full p-0.5">
-        <PortraitAvatar memberKey={member.key} size={38} ringColor={member.ringColor} />
+        <PortraitAvatar memberKey={member.key} photoUrl={member.photoUrl} size={38} ringColor={member.ringColor} />
       </div>
       <span className="font-display text-xs font-bold leading-tight">{member.name}</span>
       <span className={`text-[10px] mt-0.5 ${highlight ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
@@ -120,7 +120,7 @@ export const FamilyTreeView: React.FC<FamilyTreeViewProps> = ({ members, onOpenM
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <PortraitAvatar memberKey={selected.key} size={50} ringColor={selected.ringColor} />
+                <PortraitAvatar memberKey={selected.key} photoUrl={selected.photoUrl} size={50} ringColor={selected.ringColor} />
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{selected.name}</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">

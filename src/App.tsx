@@ -73,7 +73,7 @@ function useStoredState<T>(key: string, initial: T): [T, React.Dispatch<React.Se
 export default function App() {
   const [locked, setLocked] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
-  const [lang, setLang] = useState<'en' | 'bn'>('en');
+  const lang = 'en' as const;
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [familySubTab, setFamilySubTab] = useState<'directory' | 'tree'>('directory');
 
@@ -343,7 +343,7 @@ export default function App() {
             className="w-full flex items-center gap-2.5 mb-3 text-left cursor-pointer group"
             title="Edit My Profile"
           >
-            <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} size={38} ringColor="#2ECC71" />
+            <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={38} ringColor="#2ECC71" />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold truncate flex items-center gap-1.5">
                 {selfMember?.name || 'Ziaul Hasan'}
@@ -375,25 +375,19 @@ export default function App() {
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0 pb-28 lg:pb-10">
         {/* Mobile Emerald Header */}
-        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-12 relative overflow-hidden">
+        <header className="lg:hidden bg-[#0F5132] dark:bg-[#0B1324] text-white px-5 pt-6 pb-10 relative overflow-hidden">
           <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#2ECC71]/20 blur-2xl pointer-events-none" />
-          <div className="flex items-center justify-between relative z-10">
-            <div>
-              <h1 className="font-display text-xl font-bold tracking-tight">
+          <div className="flex items-center justify-between gap-3 relative z-10">
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-xl font-bold tracking-tight truncate">
                 {titleMap[activeTab][lang]}
               </h1>
-              <p className="text-xs text-emerald-100/85 mt-0.5 flex items-center gap-1.5">
-                <CalendarDays className="w-3.5 h-3.5" />
-                {liveDateLabel} · {household.name}
+              <p className="text-xs text-emerald-100/85 mt-0.5 flex items-center gap-1.5 truncate">
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{liveDateLabel} · {household.name}</span>
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
-                className="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-semibold cursor-pointer"
-              >
-                {lang === 'en' ? 'বাংলা' : 'EN'}
-              </button>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setDarkMode((d) => !d)}
                 className="p-2 rounded-full bg-white/15 cursor-pointer"
@@ -410,7 +404,7 @@ export default function App() {
                 }}
                 className="cursor-pointer"
               >
-                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} size={34} ringColor="#2ECC71" />
+                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={34} ringColor="#2ECC71" />
               </button>
             </div>
           </div>
@@ -436,12 +430,6 @@ export default function App() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setLang((l) => (l === 'en' ? 'bn' : 'en'))}
-              className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 text-xs font-semibold cursor-pointer"
-            >
-              {lang === 'en' ? 'EN / বাংলা' : 'বাংলা / EN'}
-            </button>
-            <button
               onClick={() => setShowAddTx(true)}
               className="px-4 py-2 rounded-full bg-[#2ECC71] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"
             >
@@ -451,7 +439,7 @@ export default function App() {
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 -mt-6 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-5 lg:pt-2 max-w-6xl w-full mx-auto">
+        <main className="flex-1 -mt-5 lg:mt-0 rounded-t-[28px] lg:rounded-none bg-[#F6F8F7] dark:bg-[#05070E] px-4 lg:px-8 pt-6 lg:pt-2 max-w-6xl w-full mx-auto">
           <AnimatePresence mode="wait">
             {activeTab === 'home' && (
               <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
@@ -511,7 +499,7 @@ export default function App() {
                             {nextBday.daysLeft === 0 ? 'Today!' : `In ${nextBday.daysLeft} Days`} · {nextBday.dateLabel}
                           </div>
                         </div>
-                        <PortraitAvatar memberKey={nextBday.member.key} size={38} ringColor="#F59E0B" className="hidden sm:block" />
+                        <PortraitAvatar memberKey={nextBday.member.key} photoUrl={nextBday.member.photoUrl} size={38} ringColor="#F59E0B" className="hidden sm:block" />
                       </motion.div>
                     )}
 
@@ -619,13 +607,13 @@ export default function App() {
                         whileTap={FAMILYHUB_MOTION.pressTap}
                         className="rounded-[20px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-4 flex items-center gap-3.5 emerald-card-shadow"
                       >
-                        <PortraitAvatar memberKey={m.key} size={50} ringColor={m.ringColor} />
+                        <PortraitAvatar memberKey={m.key} photoUrl={m.photoUrl} size={50} ringColor={m.ringColor} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="font-display text-sm font-bold truncate">
-                              {lang === 'en' ? m.name : m.bnName}
+                              {m.name}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#0F5132] dark:text-emerald-400 text-[10px] font-semibold whitespace-nowrap shrink-0">
                               {m.relation} · {calculateAge(m.birthday)}y
                             </span>
                           </div>

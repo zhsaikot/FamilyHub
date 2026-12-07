@@ -11,6 +11,7 @@ export interface FamilyMember {
   location: string;
   bloodGroup: string;
   phone: string;
+  photoUrl?: string;
   allergies?: string;
   doctor?: string;
   ringColor: string;

@@ -876,8 +876,10 @@ export default function App() {
                         See all →
                       </button>
                     </div>
-                    <div className="space-y-2">
-                      {checklists.slice(0, 4).map((item) => (
+                    <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
+                      {[...checklists]
+                        .sort((a, b) => Number(a.done) - Number(b.done))
+                        .map((item) => (
                         <div
                           key={item.id}
                           onClick={() => toggleCheck(item.id)}

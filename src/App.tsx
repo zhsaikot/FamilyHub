@@ -128,7 +128,7 @@ export default function App() {
     }
     setLocked(true);
   };
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useStoredState<boolean>('fh_dark_mode_v1', false);
   const lang = 'en' as const;
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [familySubTab, setFamilySubTab] = useState<'directory' | 'tree'>('directory');
@@ -257,6 +257,10 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', darkMode ? '#05070E' : '#0F5132');
+    }
   }, [darkMode]);
 
   const selfMember = members.find((m) => m.relation.toLowerCase() === 'self') || members[0];

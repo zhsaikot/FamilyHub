@@ -7,6 +7,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="FamilyHub" />
+    <script>
+      try {
+        if (localStorage.getItem('fh_dark_mode_v1') === 'true') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <title>FamilyHub — Private Family Management PWA</title>
     <link rel="icon" type="image/png" href="/FamilyHub/pwa-192x192.png" />
     <link rel="apple-touch-icon" href="/FamilyHub/pwa-192x192.png" />

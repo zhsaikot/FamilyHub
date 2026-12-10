@@ -75,6 +75,7 @@ import { CategoryModal } from './components/CategoryModal';
 import { MemberProfileModal } from './components/MemberProfileModal';
 import { SavingsLoanModal } from './components/SavingsLoanModal';
 import { InstallmentModal } from './components/InstallmentModal';
+import { FinanceChartsRow } from './components/FinanceChartsRow';
 import { ActivityStatusCard } from './components/ActivityStatusCard';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
@@ -161,6 +162,7 @@ export default function App() {
   const [editingSl, setEditingSl] = useState<SavingsLoanItem | null>(null);
 
   const [financeMemberFilter, setFinanceMemberFilter] = useState<string>('All');
+  const [financeMonthFilter, setFinanceMonthFilter] = useState<string>('All');
   const [listFilter, setListFilter] = useState<string>('All');
   const [quickAdd, setQuickAdd] = useState('');
 
@@ -299,23 +301,43 @@ export default function App() {
   const nextCheckup = checkups[0];
   const nextCheckupMember = nextCheckup ? members.find((m) => m.id === nextCheckup.memberId) : undefined;
 
-  const filteredTransactions =
-    financeMemberFilter === 'All'
-      ? transactions
-      : transactions.filter((t) => t.memberIds.includes(financeMemberFilter));
+  const getTxMonthKey = (dateStr: string): string => {
+    const parsed = new Date(dateStr);
+    if (Number.isNaN(parsed.getTime())) return 'Other';
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  };
 
-  // Expense breakdown by dynamic categories
-  const expenseByCategory = categories
-    .map((cat) => {
-      const sum = filteredTransactions
-        .filter((t) => t.type === 'expense' && t.category === cat.name)
-        .reduce((s, t) => s + t.amount, 0);
-      return { ...cat, sum };
-    })
-    .filter((c) => c.sum > 0);
+  const formatMonthKeyLabel = (key: string): string => {
+    if (key === 'All') return 'All Months';
+    if (key === 'Other') return 'Other';
+    const [y, m] = key.split('-').map(Number);
+    if (!y || !m) return key;
+    return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  };
+
+  const currentMonthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  const availableMonths = Array.from(
+    new Set([currentMonthKey, ...transactions.map((t) => getTxMonthKey(t.date))])
+  )
+    .filter((m) => m !== 'Other')
+    .sort((a, b) => b.localeCompare(a));
+  if (transactions.some((t) => getTxMonthKey(t.date) === 'Other')) {
+    availableMonths.push('Other');
+  }
+
+  const filteredTransactions = transactions.filter((t) => {
+    const matchesMember = financeMemberFilter === 'All' || t.memberIds.includes(financeMemberFilter);
+    const matchesMonth = financeMonthFilter === 'All' || getTxMonthKey(t.date) === financeMonthFilter;
+    return matchesMember && matchesMonth;
+  });
+
+  const filteredIncomeTotal = filteredTransactions
+    .filter((t) => t.type === 'income')
+    .reduce((s, t) => s + t.amount, 0);
   const filteredExpenseTotal = filteredTransactions
     .filter((t) => t.type === 'expense')
     .reduce((s, t) => s + t.amount, 0);
+  const filteredNetTotal = filteredIncomeTotal - filteredExpenseTotal;
 
   const sortedChecklists = [...checklists]
     .filter((c) => listFilter === 'All' || c.category === listFilter)
@@ -1244,54 +1266,68 @@ export default function App() {
                   </div>
                 ) : (
                   <>
+                {/* Monthly Filter Pills */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <span className="text-xs font-semibold text-slate-400 flex items-center gap-1 shrink-0">
+                    <CalendarDays className="w-3.5 h-3.5" /> Month:
+                  </span>
+                  {['All', ...availableMonths].map((mKey) => (
+                    <button
+                      key={mKey}
+                      onClick={() => setFinanceMonthFilter(mKey)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
+                        financeMonthFilter === mKey
+                          ? 'bg-[#0F5132] dark:bg-emerald-500 text-white border-transparent'
+                          : 'bg-white dark:bg-[#0F1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      {formatMonthKeyLabel(mKey)}
+                    </button>
+                  ))}
+                </div>
 
-                <div className="rounded-[22px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-5 flex items-center gap-6 emerald-card-shadow">
-                  <svg width="110" height="110" viewBox="0 0 120 120" className="shrink-0">
-                    <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="12" />
-                    {(() => {
-                      const circ = 2 * Math.PI * 46;
-                      let offset = 0;
-                      return expenseByCategory.map((cat) => {
-                        const len = filteredExpenseTotal > 0 ? (cat.sum / filteredExpenseTotal) * circ : 0;
-                        const el = (
-                          <circle
-                            key={cat.id}
-                            cx="60"
-                            cy="60"
-                            r="46"
-                            fill="none"
-                            stroke={cat.color}
-                            strokeWidth="12"
-                            strokeDasharray={`${len} ${circ}`}
-                            strokeDashoffset={-offset}
-                            transform="rotate(-90 60 60)"
-                          />
-                        );
-                        offset += len;
-                        return el;
-                      });
-                    })()}
-                    <text x="60" y="56" textAnchor="middle" fill="#64748B" fontSize="10">Spent</text>
-                    <text x="60" y="73" textAnchor="middle" fill="currentColor" fontSize="13" fontWeight="700">
+                {/* Monthly / Filtered Income, Expense & Net Summary */}
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-[18px] bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 p-3.5">
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-[#0F5132] dark:text-emerald-400">
+                      <ArrowUpRight className="w-3.5 h-3.5" /> Total Income
+                    </div>
+                    <div className="font-display tabular-nums text-base sm:text-lg font-bold text-[#0F5132] dark:text-emerald-300 mt-0.5">
+                      {formatBDT(filteredIncomeTotal)}
+                    </div>
+                  </div>
+                  <div className="rounded-[18px] bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 p-3.5">
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-[#B45309] dark:text-amber-400">
+                      <ArrowDownRight className="w-3.5 h-3.5" /> Total Expenses
+                    </div>
+                    <div className="font-display tabular-nums text-base sm:text-lg font-bold text-[#B45309] dark:text-amber-300 mt-0.5">
                       {formatBDT(filteredExpenseTotal)}
-                    </text>
-                  </svg>
-                  <div className="flex-1 space-y-2 text-xs">
-                    {expenseByCategory.length === 0 ? (
-                      <div className="text-slate-400">No expenses in this filter</div>
-                    ) : (
-                      expenseByCategory.map((cat) => (
-                        <div key={cat.id} className="flex justify-between items-center">
-                          <span className="text-slate-500 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                            {cat.name}
-                          </span>
-                          <span className="font-bold tabular-nums">{formatBDT(cat.sum)}</span>
-                        </div>
-                      ))
-                    )}
+                    </div>
+                  </div>
+                  <div className="rounded-[18px] bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-3.5">
+                    <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-500">
+                      <span>Net ({formatMonthKeyLabel(financeMonthFilter)})</span>
+                      <span className="text-[10px] text-slate-400">{filteredTransactions.length} txns</span>
+                    </div>
+                    <div
+                      className={`font-display tabular-nums text-base sm:text-lg font-bold mt-0.5 ${
+                        filteredNetTotal >= 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-500'
+                      }`}
+                    >
+                      {filteredNetTotal >= 0 ? '+' : '-'} {formatBDT(Math.abs(filteredNetTotal))}
+                    </div>
                   </div>
                 </div>
+
+                {/* Expense Donut + Income Donut + Income vs Expense Spider Chart */}
+                <FinanceChartsRow
+                  categories={categories}
+                  filteredTransactions={filteredTransactions}
+                  filteredIncomeTotal={filteredIncomeTotal}
+                  filteredExpenseTotal={filteredExpenseTotal}
+                />
 
                 {/* Dynamic Member Filter Chips */}
                 <div className="flex gap-2 overflow-x-auto pb-1">

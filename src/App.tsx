@@ -74,6 +74,7 @@ import { TransactionModal } from './components/TransactionModal';
 import { CategoryModal } from './components/CategoryModal';
 import { MemberProfileModal } from './components/MemberProfileModal';
 import { SavingsLoanModal } from './components/SavingsLoanModal';
+import { InstallmentModal } from './components/InstallmentModal';
 import { ActivityStatusCard } from './components/ActivityStatusCard';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
@@ -174,6 +175,7 @@ export default function App() {
   const [viewingMember, setViewingMember] = useState<FamilyMember | null>(null);
   const [householdModalOpen, setHouseholdModalOpen] = useState(false);
   const [editingChecklistItem, setEditingChecklistItem] = useState<ChecklistItem | null>(null);
+  const [installmentTarget, setInstallmentTarget] = useState<SavingsLoanItem | null>(null);
 
   const loadCloudData = useCallback(async (hid: string) => {
     const bundle = await fetchHouseholdBundle(hid);
@@ -454,6 +456,50 @@ export default function App() {
           setTransactions((prev) => prev.map((t) => (t.id === saved.id ? { ...t, id: data.id } : t)));
         }
       }
+    }
+  };
+
+  const handleAddInstallment = async (
+    item: SavingsLoanItem,
+    amount: number,
+    deductFromMain: boolean,
+    method: Transaction['method']
+  ) => {
+    const newCurrent = item.currentAmount + amount;
+    setSavingsLoans((prev) =>
+      prev.map((s) => (s.id === item.id ? { ...s, currentAmount: newCurrent } : s))
+    );
+    setInstallmentTarget(null);
+
+    if (householdId && item.id.includes('-')) {
+      await supabase
+        .from('savings_loans')
+        .update({ current_amount: newCurrent })
+        .eq('id', item.id);
+    }
+
+    if (deductFromMain) {
+      const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const txTitle =
+        item.kind === 'savings'
+          ? `Savings Installment: ${item.title}`
+          : `Loan Installment: ${item.title}`;
+      const tx: Transaction = {
+        id: `tx_${Date.now()}`,
+        title: txTitle,
+        method,
+        date: todayStr,
+        amount,
+        type: 'expense',
+        category: item.kind === 'savings' ? 'Savings' : 'Loan',
+        memberIds: [],
+      };
+      await handleSaveTx(tx);
+    } else {
+      recordActivity(
+        'finance',
+        `Added ${formatBDT(amount)} installment to ${item.title}`
+      );
     }
   };
 
@@ -1143,6 +1189,16 @@ export default function App() {
                               </div>
                               <div className="flex items-center gap-1.5">
                                 <button
+                                  onClick={() => setInstallmentTarget(item)}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                                    isSav
+                                      ? 'bg-[#0F5132] hover:bg-[#0B3D26] dark:bg-emerald-500 dark:hover:bg-emerald-600 text-white'
+                                      : 'bg-[#F59E0B] hover:bg-[#D97706] text-white'
+                                  }`}
+                                >
+                                  <Plus className="w-3 h-3" /> Installment
+                                </button>
+                                <button
                                   onClick={() => {
                                     setEditingSl(item);
                                     setSlModalOpen(true);
@@ -1646,6 +1702,17 @@ export default function App() {
             }}
           />
         )}
+
+        {installmentTarget && (
+          <InstallmentModal
+            item={installmentTarget}
+            netBalance={netBalance}
+            onClose={() => setInstallmentTarget(null)}
+            onConfirm={(amount, deductFromMain, method) =>
+              handleAddInstallment(installmentTarget, amount, deductFromMain, method)
+            }
+          />
+        )}
       </AnimatePresence>
         </main>
       </div>
@@ -1757,6 +1824,17 @@ export default function App() {
               setEditingSl(null);
               if (householdId && id.includes('-')) await supabase.from('savings_loans').delete().eq('id', id);
             }}
+          />
+        )}
+
+        {installmentTarget && (
+          <InstallmentModal
+            item={installmentTarget}
+            netBalance={netBalance}
+            onClose={() => setInstallmentTarget(null)}
+            onConfirm={(amount, deductFromMain, method) =>
+              handleAddInstallment(installmentTarget, amount, deductFromMain, method)
+            }
           />
         )}
       </AnimatePresence>
@@ -1976,6 +2054,17 @@ export default function App() {
               setEditingSl(null);
               if (householdId && id.includes('-')) await supabase.from('savings_loans').delete().eq('id', id);
             }}
+          />
+        )}
+
+        {installmentTarget && (
+          <InstallmentModal
+            item={installmentTarget}
+            netBalance={netBalance}
+            onClose={() => setInstallmentTarget(null)}
+            onConfirm={(amount, deductFromMain, method) =>
+              handleAddInstallment(installmentTarget, amount, deductFromMain, method)
+            }
           />
         )}
       </AnimatePresence>

@@ -7,6 +7,7 @@ import { PortraitAvatar } from './PortraitAvatar';
 interface TransactionModalProps {
   members: FamilyMember[];
   categories: FinanceCategory[];
+  defaultMemberId?: string;
   initialTx?: Transaction | null;
   onClose: () => void;
   onSave: (tx: Transaction) => void;
@@ -19,6 +20,7 @@ const METHODS: Transaction['method'][] = ['bKash', 'Bank', 'Cash', 'Nagad'];
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   members,
   categories,
+  defaultMemberId,
   initialTx,
   onClose,
   onSave,
@@ -32,8 +34,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [method, setMethod] = useState<Transaction['method']>(
     initialTx?.method === ('City Bank' as Transaction['method']) ? 'Bank' : initialTx?.method || 'bKash'
   );
+  const fallbackMemberId = defaultMemberId || members[0]?.id;
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(
-    initialTx?.memberIds?.length ? initialTx.memberIds : members[0] ? [members[0].id] : []
+    initialTx?.memberIds?.length ? initialTx.memberIds : fallbackMemberId ? [fallbackMemberId] : []
   );
 
   const toggleMember = (id: string) => {
@@ -57,7 +60,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       category,
       method,
       date: initialTx?.date || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      memberIds: selectedMemberIds.length ? selectedMemberIds : members[0] ? [members[0].id] : [],
+      memberIds: selectedMemberIds.length ? selectedMemberIds : fallbackMemberId ? [fallbackMemberId] : [],
     });
   };
 

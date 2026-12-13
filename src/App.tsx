@@ -267,12 +267,19 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const selfMember = members.find((m) => m.relation.toLowerCase() === 'self') || members[0];
-  const selfFirstName = selfMember?.name.split(' ')[0] || 'Ziaul';
+  const loggedInEmail = session?.user?.email?.trim().toLowerCase();
+  const currentMember =
+    (loggedInEmail
+      ? members.find((m) => m.email?.trim().toLowerCase() === loggedInEmail)
+      : undefined) ||
+    members.find((m) => m.relation.toLowerCase() === 'self') ||
+    members[0];
+  const currentFirstName = currentMember?.name.split(' ')[0] || session?.user?.email?.split('@')[0] || 'Member';
+  const isCurrentAdmin = currentMember?.relation.toLowerCase() === 'self';
 
   const recordActivity = (actionType: ActivityLogItem['actionType'], summary: string) => {
-    const actorName = selfMember?.name || session?.user?.email?.split('@')[0] || 'Member';
-    const actorKey = selfMember?.key || 'ziaul';
+    const actorName = currentMember?.name || session?.user?.email?.split('@')[0] || 'Member';
+    const actorKey = currentMember?.key || 'ziaul';
     const newItem: ActivityLogItem = {
       id: `act_${Date.now()}`,
       actorName,
@@ -514,7 +521,7 @@ export default function App() {
         amount,
         type: 'expense',
         category: item.kind === 'savings' ? 'Savings' : 'Loan',
-        memberIds: [],
+        memberIds: currentMember ? [currentMember.id] : [],
       };
       await handleSaveTx(tx);
     } else {
@@ -536,7 +543,7 @@ export default function App() {
         photosCount: 6,
         tag: 'Trips',
         accent: '#2ECC71',
-        memberKey: selfMember?.key || 'ziaul',
+        memberKey: currentMember?.key || 'ziaul',
       },
       ...prev,
     ]);
@@ -570,7 +577,7 @@ export default function App() {
     { id: 'medical', label: 'Medical', icon: HeartPulse },
   ];
 
-  const greetingText = `${getTimeGreeting(now, lang)}, ${selfFirstName}`;
+  const greetingText = `${getTimeGreeting(now, lang)}, ${currentFirstName}`;
   const liveDateLabel = formatLiveDate(now, lang);
 
   const titleMap: Record<NavTab, { en: string; bn: string }> = {
@@ -692,22 +699,22 @@ export default function App() {
         <div className="rounded-2xl bg-white/10 border border-white/15 p-3 mt-4">
           <button
             onClick={() => {
-              if (selfMember) {
-                setEditingMember(selfMember);
+              if (currentMember) {
+                setEditingMember(currentMember);
                 setMemberModalOpen(true);
               }
             }}
             className="w-full flex items-center gap-2.5 mb-3 text-left cursor-pointer group"
             title="Edit My Profile"
           >
-            <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={38} ringColor="#2ECC71" />
+            <PortraitAvatar memberKey={currentMember?.key || 'ziaul'} photoUrl={currentMember?.photoUrl} size={38} ringColor="#2ECC71" />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold truncate flex items-center gap-1.5">
-                {selfMember?.name || 'Ziaul Hasan'}
+                {currentMember?.name || session?.user?.email?.split('@')[0] || 'Member'}
                 <Pencil className="w-2.5 h-2.5 opacity-60 group-hover:opacity-100" />
               </div>
               <div className="text-[10px] text-emerald-200/80 truncate">
-                Admin · {selfMember?.location || household.location}
+                {isCurrentAdmin ? 'Admin' : currentMember?.relation || 'Member'} · {currentMember?.location || household.location}
               </div>
             </div>
           </button>
@@ -783,15 +790,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  if (selfMember) {
-                    setEditingMember(selfMember);
+                  if (currentMember) {
+                    setEditingMember(currentMember);
                     setMemberModalOpen(true);
                   }
                 }}
                 className="cursor-pointer"
                 title="Edit My Profile"
               >
-                <PortraitAvatar memberKey={selfMember?.key || 'ziaul'} photoUrl={selfMember?.photoUrl} size={32} ringColor="#2ECC71" />
+                <PortraitAvatar memberKey={currentMember?.key || 'ziaul'} photoUrl={currentMember?.photoUrl} size={32} ringColor="#2ECC71" />
               </button>
             </div>
           </div>
@@ -1918,6 +1925,7 @@ export default function App() {
           <TransactionModal
             members={members}
             categories={categories}
+            defaultMemberId={currentMember?.id}
             initialTx={editingTx}
             onClose={() => {
               setShowAddTx(false);

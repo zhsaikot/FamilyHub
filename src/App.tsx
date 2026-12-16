@@ -165,6 +165,7 @@ export default function App() {
   const [financeMonthFilter, setFinanceMonthFilter] = useState<string>('All');
   const [listFilter, setListFilter] = useState<string>('All');
   const [quickAdd, setQuickAdd] = useState('');
+  const [quickAddPrice, setQuickAddPrice] = useState('');
 
   const [fabOpen, setFabOpen] = useState(false);
   const [showAddTx, setShowAddTx] = useState(false);
@@ -435,20 +436,40 @@ export default function App() {
     if (!quickAdd.trim()) return;
     const title = quickAdd.trim();
     const assignedTo = listFilter === 'All' ? 'Household' : listFilter;
+    const parsedPrice = quickAddPrice.trim() ? Math.max(0, Number(quickAddPrice) || 0) : 0;
     const tempId = Date.now();
-    setChecklists((prev) => [{ id: tempId, title, category: assignedTo, price: 500, done: false }, ...prev]);
+    setChecklists((prev) => [{ id: tempId, title, category: assignedTo, price: parsedPrice, done: false }, ...prev]);
     setQuickAdd('');
+    setQuickAddPrice('');
     recordActivity('checklist', `Added "${title}" for ${assignedTo}`);
     if (householdId) {
       const { data } = await supabase
         .from('checklists')
-        .insert({ household_id: householdId, title, category: assignedTo, price: 500, done: false })
+        .insert({ household_id: householdId, title, category: assignedTo, price: parsedPrice, done: false })
         .select('id')
         .single();
       if (data?.id) {
         setChecklists((prev) => prev.map((c) => (c.id === tempId ? { ...c, dbId: data.id } : c)));
       }
     }
+  };
+
+  const renderChecklistRecipient = (category: string) => {
+    const recipient = members.find((m) => m.name === category);
+    if (recipient) {
+      return (
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+          <PortraitAvatar memberKey={recipient.key} photoUrl={recipient.photoUrl} size={16} ringColor="#2ECC71" />
+          <span className="truncate">{category}</span>
+        </div>
+      );
+    }
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+        <Home className="w-3.5 h-3.5 text-[#0F5132] dark:text-emerald-400 shrink-0" />
+        <span className="truncate">{category}</span>
+      </div>
+    );
   };
 
   const handleDeleteTx = async (id: string) => {
@@ -977,7 +998,7 @@ export default function App() {
                             <div className={`text-xs font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
                               {item.title}
                             </div>
-                            <div className="text-[11px] text-slate-500">{item.category}</div>
+                            {renderChecklistRecipient(item.category)}
                           </div>
                           <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
                             {formatBDT(item.price)}
@@ -1526,6 +1547,37 @@ export default function App() {
                   ))}
                 </div>
 
+                <form
+                  onSubmit={handleAddChecklist}
+                  className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-2 flex flex-wrap sm:flex-nowrap gap-2 emerald-card-shadow"
+                >
+                  <input
+                    value={quickAdd}
+                    onChange={(e) => setQuickAdd(e.target.value)}
+                    placeholder={`Add item${listFilter !== 'All' ? ` for ${listFilter.split(' ')[0]}` : ''} (e.g. Miniket Rice 25kg)...`}
+                    className="flex-1 min-w-[160px] bg-transparent px-3 py-1.5 text-sm outline-none"
+                  />
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <div className="flex items-center bg-[#F6F8F7] dark:bg-[#0F1629] border border-slate-200 dark:border-white/10 rounded-xl px-2.5 py-1.5 flex-1 sm:flex-initial">
+                      <span className="text-xs font-bold text-slate-400 mr-1">৳</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={quickAddPrice}
+                        onChange={(e) => setQuickAddPrice(e.target.value)}
+                        placeholder="Est. ৳"
+                        className="w-full sm:w-20 bg-transparent text-xs font-semibold outline-none tabular-nums"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#0B3D26] dark:bg-emerald-500 dark:hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </form>
+
                 <div className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 px-4 py-3 flex justify-between text-xs emerald-card-shadow">
                   <span className="text-slate-500">{remainingItems.length} items remaining</span>
                   <span className="font-display font-bold text-[#0F5132] dark:text-emerald-400 tabular-nums">
@@ -1558,7 +1610,7 @@ export default function App() {
                         <div className={`text-sm font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
                           {item.title}
                         </div>
-                        <div className="text-[11px] text-slate-500">{item.category}</div>
+                        {renderChecklistRecipient(item.category)}
                       </div>
                       <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
                         {formatBDT(item.price)}
@@ -1574,24 +1626,6 @@ export default function App() {
                     </motion.div>
                   ))}
                 </div>
-
-                <form
-                  onSubmit={handleAddChecklist}
-                  className="rounded-2xl bg-white dark:bg-[#111827]/80 border border-slate-200 dark:border-white/10 p-2 flex gap-2 emerald-card-shadow"
-                >
-                  <input
-                    value={quickAdd}
-                    onChange={(e) => setQuickAdd(e.target.value)}
-                    placeholder={`Add item${listFilter !== 'All' ? ` for ${listFilter.split(' ')[0]}` : ''} (e.g. Miniket Rice 25kg)...`}
-                    className="flex-1 bg-transparent px-3 text-sm outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#0B3D26] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Add
-                  </button>
-                </form>
               </motion.div>
             )}
 

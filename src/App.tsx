@@ -454,21 +454,22 @@ export default function App() {
     }
   };
 
-  const renderChecklistRecipient = (category: string) => {
+  const renderChecklistAvatar = (category: string) => {
     const recipient = members.find((m) => m.name === category);
     if (recipient) {
       return (
-        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-          <PortraitAvatar memberKey={recipient.key} photoUrl={recipient.photoUrl} size={16} ringColor="#2ECC71" />
-          <span className="truncate">{category}</span>
-        </div>
+        <span title={category} className="shrink-0 flex items-center">
+          <PortraitAvatar memberKey={recipient.key} photoUrl={recipient.photoUrl} size={22} ringColor="#2ECC71" />
+        </span>
       );
     }
     return (
-      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-        <Home className="w-3.5 h-3.5 text-[#0F5132] dark:text-emerald-400 shrink-0" />
-        <span className="truncate">{category}</span>
-      </div>
+      <span
+        title={category}
+        className="w-[22px] h-[22px] rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center shrink-0"
+      >
+        <Home className="w-3 h-3 text-[#0F5132] dark:text-emerald-400" />
+      </span>
     );
   };
 
@@ -998,8 +999,8 @@ export default function App() {
                             <div className={`text-xs font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
                               {item.title}
                             </div>
-                            {renderChecklistRecipient(item.category)}
                           </div>
+                          {renderChecklistAvatar(item.category)}
                           <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
                             {formatBDT(item.price)}
                           </div>
@@ -1610,8 +1611,8 @@ export default function App() {
                         <div className={`text-sm font-semibold truncate ${item.done ? 'line-through text-slate-400' : ''}`}>
                           {item.title}
                         </div>
-                        {renderChecklistRecipient(item.category)}
                       </div>
+                      {renderChecklistAvatar(item.category)}
                       <div className="font-display tabular-nums text-xs font-bold text-[#0F5132] dark:text-emerald-400 shrink-0">
                         {formatBDT(item.price)}
                       </div>

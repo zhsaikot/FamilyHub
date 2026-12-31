@@ -214,6 +214,14 @@ export default function App() {
     }
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleCloudSync = (hid: string) => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        if (!cancelled) loadCloudData(hid);
+      }, 250);
+    };
 
     (async () => {
       setDataLoading(true);
@@ -239,11 +247,11 @@ export default function App() {
         ];
         tables.forEach((table) => {
           ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `household_id=eq.${hid}` }, () => {
-            loadCloudData(hid);
+            scheduleCloudSync(hid);
           });
         });
         ch.on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${hid}` }, () => {
-          loadCloudData(hid);
+          scheduleCloudSync(hid);
         });
         channel = ch.subscribe();
       } catch (err: unknown) {
@@ -256,6 +264,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      if (syncTimer) clearTimeout(syncTimer);
       if (channel) supabase.removeChannel(channel);
     };
   }, [session?.user?.id, loadCloudData]);
@@ -297,7 +306,7 @@ export default function App() {
 
   const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
   const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  const openingBalance = household.openingBalance ?? 207950;
+  const openingBalance = household.openingBalance ?? 0;
   const netBalance = openingBalance + totalIncome - totalExpense;
 
   const totalSavings = savingsLoans.filter((s) => s.kind === 'savings').reduce((a, s) => a + s.currentAmount, 0);
@@ -443,12 +452,16 @@ export default function App() {
     setQuickAddPrice('');
     recordActivity('checklist', `Added "${title}" for ${assignedTo}`);
     if (householdId) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('checklists')
         .insert({ household_id: householdId, title, category: assignedTo, price: parsedPrice, done: false })
         .select('id')
         .single();
-      if (data?.id) {
+      if (error) {
+        console.error('Checklist insert error:', error);
+        setSyncError(`Checklist save failed: ${error.message}`);
+      } else if (data?.id) {
+        setSyncError(null);
         setChecklists((prev) => prev.map((c) => (c.id === tempId ? { ...c, dbId: data.id } : c)));
       }
     }
@@ -478,7 +491,13 @@ export default function App() {
     setShowAddTx(false);
     setEditingTx(null);
     if (householdId && id.includes('-')) {
-      await supabase.from('transactions').delete().eq('id', id);
+      const { error } = await supabase.from('transactions').delete().eq('id', id);
+      if (error) {
+        console.error('Transaction delete error:', error);
+        setSyncError(`Transaction delete failed: ${error.message}`);
+      } else {
+        setSyncError(null);
+      }
     }
   };
 
@@ -489,6 +508,10 @@ export default function App() {
     setEditingTx(null);
     recordActivity('finance', `${isUpdate ? 'Updated' : 'Added'} ${saved.type}: ${saved.title} (${formatBDT(saved.amount)})`);
     if (householdId) {
+      const validMemberIds = saved.memberIds.filter((id) => id.includes('-'));
+      if (saved.memberIds.length > 0 && validMemberIds.length === 0) {
+        console.warn('No UUID memberIds found for transaction:', saved.title, saved.memberIds);
+      }
       const payload = {
         household_id: householdId,
         title: saved.title,
@@ -497,13 +520,23 @@ export default function App() {
         amount: saved.amount,
         type: saved.type,
         category: saved.category,
-        member_ids: saved.memberIds.filter((id) => id.includes('-')),
+        member_ids: validMemberIds,
       };
       if (isUpdate && saved.id.includes('-')) {
-        await supabase.from('transactions').update(payload).eq('id', saved.id);
+        const { error } = await supabase.from('transactions').update(payload).eq('id', saved.id);
+        if (error) {
+          console.error('Transaction update error:', error);
+          setSyncError(`Transaction update failed: ${error.message}`);
+        } else {
+          setSyncError(null);
+        }
       } else {
-        const { data } = await supabase.from('transactions').insert(payload).select('id').single();
-        if (data?.id) {
+        const { data, error } = await supabase.from('transactions').insert(payload).select('id').single();
+        if (error) {
+          console.error('Transaction insert error:', error);
+          setSyncError(`Transaction save failed: ${error.message}`);
+        } else if (data?.id) {
+          setSyncError(null);
           setTransactions((prev) => prev.map((t) => (t.id === saved.id ? { ...t, id: data.id } : t)));
         }
       }
@@ -878,8 +911,14 @@ export default function App() {
                           {lang === 'en' ? 'Net Family Balance' : 'পরিবারের মোট ব্যালেন্স'}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
-                            +12.4% vs Nov
+                          <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold tabular-nums">
+                            {(() => {
+                              const cmTx = transactions.filter((t) => getTxMonthKey(t.date) === currentMonthKey);
+                              const cmNet =
+                                cmTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0) -
+                                cmTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+                              return `${formatMonthKeyLabel(currentMonthKey)}: ${cmNet >= 0 ? '+' : '-'}${formatBDT(Math.abs(cmNet))}`;
+                            })()}
                           </span>
                           <button
                             type="button"
@@ -905,7 +944,7 @@ export default function App() {
                           </div>
                           <div>
                             <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalIncome)}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-300">Income</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-300">All-Time Income</div>
                           </div>
                         </div>
                         <div className="rounded-2xl bg-white dark:bg-amber-500/10 p-3 flex items-center gap-2.5 text-slate-900 dark:text-white">
@@ -914,7 +953,7 @@ export default function App() {
                           </div>
                           <div>
                             <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalExpense)}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-300">Expense</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-300">All-Time Expense</div>
                           </div>
                         </div>
                       </div>

@@ -181,9 +181,14 @@ export const formatLiveDate = (date: Date, lang: 'en' | 'bn'): string => {
 
 export const getMemberFinanceStats = (memberId: string, transactions: Transaction[]) => {
   const tagged = transactions.filter((t) => t.memberIds.includes(memberId));
-  const income = tagged.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const expense = tagged.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  return { income, expense, tagged };
+  const income = tagged
+    .filter((t) => t.type === 'income')
+    .reduce((s, t) => s + t.amount / Math.max(1, t.memberIds.length), 0);
+  const expense = tagged
+    .filter((t) => t.type === 'expense')
+    .reduce((s, t) => s + t.amount / Math.max(1, t.memberIds.length), 0);
+  const sharedCount = tagged.filter((t) => t.memberIds.length > 1).length;
+  return { income: Math.round(income * 100) / 100, expense: Math.round(expense * 100) / 100, tagged, sharedCount };
 };
 
 export const INITIAL_HOUSEHOLD: HouseholdInfo = {
@@ -299,7 +304,7 @@ export const FAMILY_MEMBERS: FamilyMember[] = [
 ];
 
 export const INITIAL_TRANSACTIONS: Transaction[] = [
-  { id: 't1', title: 'Shwapno Super Shop', method: 'bKash', date: 'Today, 4:15 PM', amount: 3450, type: 'expense', category: 'Groceries', memberIds: ['1', '2'] },
+  { id: 't1', title: 'Shwapno Super Shop', method: 'bKash', date: 'Dec 6, 2026', amount: 3450, type: 'expense', category: 'Groceries', memberIds: ['1', '2'] },
   { id: 't2', title: 'Monthly Salary Credit', method: 'Bank', date: 'Dec 1, 2026', amount: 115000, type: 'income', category: 'Salary', memberIds: ['1'] },
   { id: 't3', title: 'Lazz Pharma — Abbu', method: 'Cash', date: 'Dec 5, 2026', amount: 2180, type: 'expense', category: 'Medical', memberIds: ['3', '4'] },
   { id: 't4', title: 'DESCO Utility Bill', method: 'bKash', date: 'Dec 3, 2026', amount: 3120, type: 'expense', category: 'Utilities', memberIds: ['1'] },

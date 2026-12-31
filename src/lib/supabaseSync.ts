@@ -221,7 +221,7 @@ export async function fetchHouseholdBundle(hid: string) {
   ]);
 
   const household: HouseholdInfo = hRes.data
-    ? { name: hRes.data.name, location: hRes.data.location, openingBalance: Number(hRes.data.opening_balance ?? 207950) }
+    ? { name: hRes.data.name, location: hRes.data.location, openingBalance: Number(hRes.data.opening_balance ?? 0) }
     : INITIAL_HOUSEHOLD;
 
   const members: FamilyMember[] = await Promise.all(

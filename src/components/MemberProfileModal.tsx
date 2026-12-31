@@ -19,7 +19,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   onEdit,
   onOpenMedical,
 }) => {
-  const { income, expense, tagged } = getMemberFinanceStats(member.id, transactions);
+  const { income, expense, tagged, sharedCount } = getMemberFinanceStats(member.id, transactions);
 
   return (
     <motion.div
@@ -86,8 +86,15 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
 
         {/* Tagged Transactions */}
         <div>
-          <div className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">
-            Tagged Finance Activity ({tagged.length})
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Tagged Finance Activity ({tagged.length})
+            </div>
+            {sharedCount > 0 && (
+              <div className="text-[10px] text-slate-400">
+                Shared items split evenly
+              </div>
+            )}
           </div>
           {tagged.length === 0 ? (
             <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#0F1629] p-3 text-xs text-slate-500 text-center">
@@ -104,6 +111,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                     <div className="text-xs font-semibold truncate">{tx.title}</div>
                     <div className="text-[10px] text-slate-500">
                       {tx.category} · {tx.method} · {tx.date}
+                      {tx.memberIds.length > 1 ? ` · 1/${tx.memberIds.length} share` : ''}
                     </div>
                   </div>
                   <div

@@ -76,6 +76,7 @@ import { MemberProfileModal } from './components/MemberProfileModal';
 import { SavingsLoanModal } from './components/SavingsLoanModal';
 import { InstallmentModal } from './components/InstallmentModal';
 import { FinanceChartsRow } from './components/FinanceChartsRow';
+import { BalanceCardSlider } from './components/BalanceCardSlider';
 import { ActivityStatusCard } from './components/ActivityStatusCard';
 import { FAMILYHUB_MOTION } from './motion/presets';
 
@@ -910,62 +911,21 @@ export default function App() {
             {activeTab === 'home' && (
               <motion.div key="home" {...FAMILYHUB_MOTION.viewSlide} className="space-y-5">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                  <div className="lg:col-span-7 relative pt-2.5">
-                    <div className="mx-4 h-6 rounded-t-[18px] bg-[#F59E0B]" />
-                    <div className="-mt-3 rounded-[24px] bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#082E1D] dark:from-[#111827] dark:to-[#0B1324] border border-emerald-900/30 dark:border-emerald-500/35 p-5 text-white emerald-card-shadow">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-emerald-50">
-                          {lang === 'en' ? 'Net Family Balance' : 'পরিবারের মোট ব্যালেন্স'}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold tabular-nums">
-                            {(() => {
-                              const cmTx = transactions.filter((t) => getTxMonthKey(t.date) === currentMonthKey);
-                              const cmNet =
-                                cmTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0) -
-                                cmTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-                              return `${formatMonthKeyLabel(currentMonthKey)}: ${cmNet >= 0 ? '+' : '-'}${formatBDT(Math.abs(cmNet))}`;
-                            })()}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBalanceInput(String(netBalance));
-                              setBalanceModalOpen(true);
-                            }}
-                            className="p-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white cursor-pointer"
-                            title="Edit Main Balance"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="font-display tabular-nums text-3xl lg:text-4xl font-extrabold mt-1.5 mb-4">
-                        {formatBDT(netBalance)}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl bg-white dark:bg-emerald-500/10 p-3 flex items-center gap-2.5 text-slate-900 dark:text-white">
-                          <div className="w-8 h-8 rounded-full bg-[#2ECC71] text-white flex items-center justify-center shrink-0">
-                            <ArrowUpRight className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalIncome)}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-300">All-Time Income</div>
-                          </div>
-                        </div>
-                        <div className="rounded-2xl bg-white dark:bg-amber-500/10 p-3 flex items-center gap-2.5 text-slate-900 dark:text-white">
-                          <div className="w-8 h-8 rounded-full bg-[#F59E0B] text-white flex items-center justify-center shrink-0">
-                            <ArrowDownRight className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <div className="font-display tabular-nums text-sm font-bold">{formatBDT(totalExpense)}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-300">All-Time Expense</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <BalanceCardSlider
+                    lang={lang}
+                    members={members}
+                    transactions={transactions}
+                    netBalance={netBalance}
+                    totalIncome={totalIncome}
+                    totalExpense={totalExpense}
+                    currentMonthKey={currentMonthKey}
+                    currentMonthLabel={formatMonthKeyLabel(currentMonthKey)}
+                    getTxMonthKey={getTxMonthKey}
+                    onEditMainBalance={() => {
+                      setBalanceInput(String(netBalance));
+                      setBalanceModalOpen(true);
+                    }}
+                  />
 
                   {/* Dynamic Spotlights */}
                   <div className="lg:col-span-5 grid grid-cols-2 lg:grid-cols-1 gap-3">

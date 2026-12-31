@@ -342,8 +342,15 @@ export default function App() {
     availableMonths.push('Other');
   }
 
+  const untaggedTxCount = transactions.filter((t) => t.memberIds.length === 0).length;
+
   const filteredTransactions = transactions.filter((t) => {
-    const matchesMember = financeMemberFilter === 'All' || t.memberIds.includes(financeMemberFilter);
+    const matchesMember =
+      financeMemberFilter === 'All'
+        ? true
+        : financeMemberFilter === 'Untagged'
+        ? t.memberIds.length === 0
+        : t.memberIds.includes(financeMemberFilter);
     const matchesMonth = financeMonthFilter === 'All' || getTxMonthKey(t.date) === financeMonthFilter;
     return matchesMember && matchesMonth;
   });
@@ -1409,6 +1416,18 @@ export default function App() {
                   >
                     All Members
                   </button>
+                  {(untaggedTxCount > 0 || financeMemberFilter === 'Untagged') && (
+                    <button
+                      onClick={() => setFinanceMemberFilter('Untagged')}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer whitespace-nowrap ${
+                        financeMemberFilter === 'Untagged'
+                          ? 'bg-[#F59E0B] text-white border-transparent'
+                          : 'bg-amber-50 dark:bg-amber-500/10 text-[#B45309] dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                      }`}
+                    >
+                      Untagged ({untaggedTxCount})
+                    </button>
+                  )}
                   {members.map((m) => (
                     <button
                       key={m.id}
